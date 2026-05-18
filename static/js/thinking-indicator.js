@@ -1,22 +1,26 @@
 /* thinking-indicator.js
  *
- * A small self-contained library that builds a "thinking" indicator for the
- * chat window: a register-mark animation (matching the surrounding
- * vermilion-on-paper aesthetic) paired with a short status phrase that
- * rotates through a curated list every couple of seconds.
+ * The "fancy" thinking indicator. Renders a small in-bubble status line:
+ *   [unicode spinner]  [rotating phrase]
+ *
+ * The spinner frames come from the vendored `unicode-animations` library
+ * (static/js/vendor/unicode-animations.global.js, which exposes the IIFE
+ * global `UnicodeAnimations`). Each time we open the indicator we pick a
+ * random spinner from a curated in-theme subset — semi-abstract braille
+ * shapes that feel like an instrument working, not a UI loader.
  *
  * Usage:
  *   const handle = ThinkingIndicator.create({ host: someElement });
- *   handle.start();   // begin cycling phrases + animation
- *   handle.stop();    // pause animation (keeps element)
+ *   handle.start();   // begin cycling animation + phrases
+ *   handle.stop();    // pause (keeps element)
  *   handle.dispose(); // remove from DOM, clear timers
- *   handle.note(msg); // optional: insert a one-off phrase out of cycle
+ *   handle.note(msg); // insert a one-off phrase out of cycle
  */
 (function (global) {
     "use strict";
 
-    // Phrases tuned to the paper / instrument tone of the rest of the UI.
-    // Short, low-key, non-anthropomorphic where possible.
+    // Short, low-key phrases that match the paper / instrument tone of the
+    // rest of the UI. Cycled every couple of seconds.
     const PHRASES = [
         "thinking",
         "considering",
@@ -37,12 +41,37 @@
         "reading between lines",
     ];
 
-    function pickFirst() {
-        return PHRASES[Math.floor(Math.random() * PHRASES.length)];
+    // Curated subset of `unicode-animations` spinners. We pick visuals that
+    // read as "an instrument working" rather than a generic loader: pulses,
+    // orbits, waves, scans, breathing patterns. (`braille` and `dna` are
+    // the small classic ones; the rest are 4-row braille grids.)
+    const SPINNER_NAMES = [
+        "braille",
+        "braillewave",
+        "dna",
+        "pulse",
+        "orbit",
+        "breathe",
+        "helix",
+        "scan",
+        "scanline",
+        "waverows",
+        "cascade",
+        "sparkle",
+        "snake",
+        "fillsweep",
+        "diagswipe",
+    ];
+
+    function getSpinners() {
+        // The vendored IIFE bundle assigns to window.UnicodeAnimations.
+        // The exports object has both a `default` map and named utilities.
+        const UA = global.UnicodeAnimations;
+        if (!UA) return null;
+        return UA.default || UA.spinners || UA;
     }
 
-    function nextDifferent(current) {
-        // Avoid showing the same phrase twice in a row.
+    function pickPhrase(current) {
         if (PHRASES.length < 2) return PHRASES[0];
         let next = current;
         while (next === current) {
@@ -51,91 +80,136 @@
         return next;
     }
 
+    function pickSpinner(current) {
+        const spinners = getSpinners();
+        if (!spinners) return null;
+        const available = SPINNER_NAMES.filter((n) => spinners[n] && spinners[n].frames);
+        if (available.length === 0) {
+            // Fall back to whatever the library happens to expose.
+            const keys = Object.keys(spinners).filter((k) => spinners[k] && spinners[k].frames);
+            if (keys.length === 0) return null;
+            const name = keys[Math.floor(Math.random() * keys.length)];
+            return { name, ...spinners[name] };
+        }
+        let name = current;
+        if (available.length === 1 || !name) {
+            name = available[Math.floor(Math.random() * available.length)];
+        } else {
+            while (name === current) {
+                name = available[Math.floor(Math.random() * available.length)];
+            }
+        }
+        return { name, frames: spinners[name].frames, interval: spinners[name].interval };
+    }
+
     function makeIndicatorElement() {
-        // <div class="think-indicator" role="status" aria-live="polite">
-        //   <span class="think-indicator-mark" aria-hidden="true">…SVG…</span>
-        //   <span class="think-indicator-phrase">…</span>
-        //   <span class="think-indicator-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-        // </div>
         const wrap = document.createElement("div");
         wrap.className = "think-indicator";
         wrap.setAttribute("role", "status");
         wrap.setAttribute("aria-live", "polite");
 
-        // The animated register mark — three concentric pulses around a
-        // crosshair. Sized in em so it scales with the bubble's font-size.
-        const mark = document.createElement("span");
-        mark.className = "think-indicator-mark";
-        mark.setAttribute("aria-hidden", "true");
-        mark.innerHTML = [
-            '<svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" focusable="false">',
-            '  <g class="ti-ring ti-ring-3"><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="1" /></g>',
-            '  <g class="ti-ring ti-ring-2"><circle cx="16" cy="16" r="10" fill="none" stroke="currentColor" stroke-width="1" /></g>',
-            '  <g class="ti-ring ti-ring-1"><circle cx="16" cy="16" r="5"  fill="none" stroke="currentColor" stroke-width="1" /></g>',
-            '  <line class="ti-cross" x1="2"  y1="16" x2="30" y2="16" stroke="currentColor" stroke-width="0.8" />',
-            '  <line class="ti-cross" x1="16" y1="2"  x2="16" y2="30" stroke="currentColor" stroke-width="0.8" />',
-            '  <circle class="ti-dot" cx="16" cy="16" r="1.6" fill="currentColor" />',
-            '</svg>',
-        ].join("");
+        const spinner = document.createElement("span");
+        spinner.className = "think-indicator-spinner";
+        spinner.setAttribute("aria-hidden", "true");
+        spinner.textContent = "";
 
         const phrase = document.createElement("span");
         phrase.className = "think-indicator-phrase";
-        phrase.textContent = pickFirst();
+        phrase.textContent = "";
 
-        const dots = document.createElement("span");
-        dots.className = "think-indicator-dots";
-        dots.setAttribute("aria-hidden", "true");
-        dots.innerHTML = "<i></i><i></i><i></i>";
-
-        wrap.appendChild(mark);
+        wrap.appendChild(spinner);
         wrap.appendChild(phrase);
-        wrap.appendChild(dots);
-        return { wrap, phrase };
+        return { wrap, spinner, phrase };
     }
 
     function create(opts) {
         opts = opts || {};
         const host = opts.host || document.body;
-        const intervalMs = Math.max(800, opts.intervalMs || 2200);
+        const phraseIntervalMs = Math.max(800, opts.phraseIntervalMs || 2400);
+        // We also rotate the spinner itself every few phrases for variety.
+        const spinnerRotateEvery = Math.max(1, opts.spinnerRotateEvery || 3);
 
-        const { wrap, phrase } = makeIndicatorElement();
+        const { wrap, spinner, phrase } = makeIndicatorElement();
         host.appendChild(wrap);
 
-        let timer = null;
         let stopped = false;
-        let current = phrase.textContent;
+        let spinnerTimer = null;
+        let phraseTimer = null;
+        let frameIdx = 0;
+        let phraseCount = 0;
+        let activeSpinnerName = null;
+        let activeSpinner = null;
+        let activePhrase = "";
+
+        function startSpinner() {
+            stopSpinner();
+            activeSpinner = pickSpinner(activeSpinnerName);
+            if (!activeSpinner) {
+                // Library not present — degrade to a static glyph.
+                spinner.textContent = "·";
+                return;
+            }
+            activeSpinnerName = activeSpinner.name;
+            frameIdx = 0;
+            wrap.setAttribute("data-spinner", activeSpinnerName);
+            spinner.textContent = activeSpinner.frames[0];
+            const interval = Math.max(40, activeSpinner.interval || 100);
+            spinnerTimer = setInterval(() => {
+                if (stopped) return;
+                frameIdx = (frameIdx + 1) % activeSpinner.frames.length;
+                spinner.textContent = activeSpinner.frames[frameIdx];
+            }, interval);
+        }
+
+        function stopSpinner() {
+            if (spinnerTimer) {
+                clearInterval(spinnerTimer);
+                spinnerTimer = null;
+            }
+        }
 
         function swapPhrase(next) {
-            // Cross-fade: snap opacity to 0, swap text, fade back in via CSS.
             phrase.classList.remove("ti-show");
             phrase.classList.add("ti-hide");
-            // After the short fade-out, swap text and fade back.
             setTimeout(() => {
                 if (stopped) return;
-                current = next;
+                activePhrase = next;
                 phrase.textContent = next;
                 phrase.classList.remove("ti-hide");
                 phrase.classList.add("ti-show");
-            }, 220);
+            }, 200);
         }
 
-        function tick() {
+        function tickPhrase() {
             if (stopped) return;
-            swapPhrase(nextDifferent(current));
+            phraseCount++;
+            swapPhrase(pickPhrase(activePhrase));
+            if (phraseCount % spinnerRotateEvery === 0) {
+                // Rotate to a fresh animation occasionally — different
+                // visual mood for each "thought".
+                startSpinner();
+            }
         }
 
         function start() {
             stopped = false;
-            // First fade-in pulse so the very first phrase animates in too.
-            phrase.classList.add("ti-show");
-            if (timer) clearInterval(timer);
-            timer = setInterval(tick, intervalMs);
+            if (!activePhrase) {
+                activePhrase = pickPhrase("");
+                phrase.textContent = activePhrase;
+                phrase.classList.add("ti-show");
+            }
+            startSpinner();
+            if (phraseTimer) clearInterval(phraseTimer);
+            phraseTimer = setInterval(tickPhrase, phraseIntervalMs);
         }
 
         function stop() {
             stopped = true;
-            if (timer) clearInterval(timer);
-            timer = null;
+            stopSpinner();
+            if (phraseTimer) {
+                clearInterval(phraseTimer);
+                phraseTimer = null;
+            }
         }
 
         function dispose() {
@@ -151,5 +225,5 @@
         return { el: wrap, start, stop, dispose, note };
     }
 
-    global.ThinkingIndicator = { create, PHRASES };
+    global.ThinkingIndicator = { create, PHRASES, SPINNER_NAMES };
 })(window);
