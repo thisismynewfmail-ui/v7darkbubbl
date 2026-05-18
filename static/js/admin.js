@@ -75,6 +75,7 @@
         compaction_threshold: v => Math.round(Number(v) * 100) + "%",
         fade_in_ms:         v => parseInt(v, 10) + "ms",
         stream_speed_ms:    v => parseInt(v, 10) + "ms/char",
+        max_message_length: v => parseInt(v, 10) + " ch",
     };
 
     Object.keys(SLIDER_FMT).forEach(key => {
@@ -225,6 +226,7 @@
         cfg.llm.thinking_indicator_fancy = readBool("thinking_indicator_fancy");
         cfg.llm.hide_chat_meta           = readBool("hide_chat_meta");
         cfg.llm.sync_autoupdate          = readBool("sync_autoupdate");
+        cfg.llm.max_message_length       = readInt("max_message_length", cfg.llm.max_message_length || 256);
 
         // Network
         cfg.server.lan_visible = readBool("lan_visible");
@@ -314,6 +316,7 @@
         setVal("thinking_indicator_fancy", llm.thinking_indicator_fancy);
         setVal("hide_chat_meta", llm.hide_chat_meta);
         setVal("sync_autoupdate", llm.sync_autoupdate);
+        setVal("max_message_length", llm.max_message_length);
 
         setVal("lan_visible", srv.lan_visible);
         setVal("port", srv.port);
@@ -382,7 +385,184 @@
         if (t.dataset.section === "users") {
             t.addEventListener("click", loadUsers);
         }
+        if (t.dataset.section === "dashboard") {
+            t.addEventListener("click", () => { refreshDashboard(true); });
+        }
     });
+
+    // ----- Dashboard --------------------------------------------------------
+
+    const REFRESH_MS = 60 * 1000;
+    let dashTimer = null;
+    let dashCountdownTimer = null;
+    let dashCountdown = REFRESH_MS / 1000;
+
+    function fmtNum(n) {
+        if (n === null || n === undefined) return "—";
+        return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    }
+
+    function fmtTime(ts) {
+        if (!ts) return "—";
+        const d = new Date(ts * 1000);
+        const hh = String(d.getHours()).padStart(2, "0");
+        const mm = String(d.getMinutes()).padStart(2, "0");
+        const ss = String(d.getSeconds()).padStart(2, "0");
+        return `${hh}:${mm}:${ss}`;
+    }
+
+    function renderBars(host, items, maxVal) {
+        host.innerHTML = "";
+        if (!items || items.length === 0) {
+            host.classList.add("empty");
+            return;
+        }
+        host.classList.remove("empty");
+        const max = Math.max(1, maxVal || items.reduce((a, b) => Math.max(a, b.value || 0), 0));
+        items.forEach((it, i) => {
+            const bar = document.createElement("div");
+            bar.className = "dash-bar";
+            const w = Math.max(2, Math.round(((it.value || 0) / max) * 100));
+            bar.style.setProperty("--target", w + "%");
+            bar.style.animationDelay = (i * 60) + "ms";
+            const lbl = document.createElement("span");
+            lbl.className = "dash-bar-lbl";
+            lbl.textContent = it.label || "";
+            const val = document.createElement("span");
+            val.className = "dash-bar-val";
+            val.textContent = fmtNum(it.value || 0);
+            const track = document.createElement("span");
+            track.className = "dash-bar-track";
+            const fill = document.createElement("span");
+            fill.className = "dash-bar-fill";
+            track.appendChild(fill);
+            bar.appendChild(lbl);
+            bar.appendChild(track);
+            bar.appendChild(val);
+            host.appendChild(bar);
+            // Trigger anim
+            requestAnimationFrame(() => { fill.style.width = w + "%"; });
+        });
+    }
+
+    function animateCount(el, target) {
+        if (!el) return;
+        const start = parseInt((el.textContent || "0").replace(/\D/g, ""), 10) || 0;
+        const t = Number(target) || 0;
+        if (start === t) { el.textContent = fmtNum(t); return; }
+        const duration = 600;
+        const t0 = performance.now();
+        function frame(now) {
+            const p = Math.min(1, (now - t0) / duration);
+            const ease = 1 - Math.pow(1 - p, 3);
+            const v = Math.round(start + (t - start) * ease);
+            el.textContent = fmtNum(v);
+            if (p < 1) requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+    }
+
+    async function refreshDashboard(resetCountdown) {
+        const dash = $(".admin-section[data-section='dashboard']");
+        if (!dash) return;
+        const { ok, data } = await getJSON("/api/admin/stats");
+        if (!ok || !data.ok) {
+            const st = $("#dash-status");
+            if (st) st.setAttribute("data-state", "offline");
+            const v = $("#dash-status-val");
+            if (v) v.textContent = "UNREACHABLE";
+            return;
+        }
+        const s = data.stats || {};
+        const st = $("#dash-status");
+        if (st) st.setAttribute("data-state", s.status === "online" ? "online" : "offline");
+        const vEl = $("#dash-status-val");
+        if (vEl) vEl.textContent = (s.status || "unknown").toUpperCase();
+        const tsEl = $("#dash-status-ts");
+        if (tsEl) tsEl.textContent = "TS · " + fmtTime(s.ts);
+
+        animateCount($("#dash-total-users"), s.total_users);
+        animateCount($("#dash-current-chats"), s.current_chats);
+        animateCount($("#dash-total-messages"), s.total_messages);
+        animateCount($("#dash-current-messages"), s.current_messages);
+        const adminEl = $("#dash-admin-count");
+        if (adminEl) adminEl.textContent = fmtNum(s.admin_count);
+        const archEl = $("#dash-archived");
+        if (archEl) archEl.textContent = fmtNum(s.archived_chats);
+
+        const activeVal = $("#dash-active-val");
+        if (activeVal) activeVal.textContent = fmtNum(s.active_users || 0);
+        const activeTot = $("#dash-active-total");
+        if (activeTot) activeTot.textContent = fmtNum(s.total_users || 0);
+        const aw = $("#dash-active-window");
+        if (aw) aw.textContent = fmtNum(s.active_window_sec || 120);
+        const activeList = $("#dash-active-list");
+        if (activeList) {
+            if (s.active_usernames && s.active_usernames.length > 0) {
+                activeList.textContent = s.active_usernames.join(" · ");
+            } else {
+                activeList.textContent = "no active sessions";
+            }
+        }
+        // Activity bars — show each user as a presence bar (1.0 if active, 0.3 else)
+        const top = (s.top_users || []).slice(0, 8);
+        const activeSet = new Set(s.active_usernames || []);
+        renderBars($("#dash-active-bars"),
+            top.map(u => ({
+                label: u.name || u.username,
+                value: activeSet.has(u.username) ? 100 : 14,
+            })), 100);
+
+        const longest = s.longest_chat || {};
+        const lname = $(".dash-longest-name");
+        const lcnt = $(".dash-longest-count");
+        if (lname) lname.textContent = (longest && longest.count > 0 && longest.name) ? longest.name : "—";
+        if (lcnt) lcnt.textContent = fmtNum(longest ? longest.count : 0);
+
+        renderBars($("#dash-top-bars"),
+            top.filter(u => u.messages > 0)
+                .map(u => ({ label: u.name || u.username, value: u.messages })));
+
+        // Sparkline rendering for current chats (visual flair).
+        renderSpark($("#dash-current-spark"), s.current_chats || 0, s.total_users || 1);
+
+        if (resetCountdown) {
+            dashCountdown = REFRESH_MS / 1000;
+        }
+    }
+
+    function renderSpark(host, value, max) {
+        if (!host) return;
+        host.innerHTML = "";
+        const n = 16;
+        const ratio = Math.max(0, Math.min(1, value / Math.max(1, max)));
+        for (let i = 0; i < n; i++) {
+            const t = i / (n - 1);
+            const h = Math.round((0.30 + 0.55 * ratio * (1 - Math.abs(0.5 - t) * 1.4) +
+                                  Math.sin(i * 0.9 + value) * 0.10) * 100);
+            const tick = document.createElement("span");
+            tick.className = "dash-spark-tick";
+            tick.style.height = Math.max(8, Math.min(100, h)) + "%";
+            tick.style.animationDelay = (i * 50) + "ms";
+            host.appendChild(tick);
+        }
+    }
+
+    function startDashboardTimers() {
+        stopDashboardTimers();
+        dashTimer = setInterval(() => refreshDashboard(true), REFRESH_MS);
+        dashCountdown = REFRESH_MS / 1000;
+        const tag = $("#dash-refresh-tag");
+        dashCountdownTimer = setInterval(() => {
+            dashCountdown = Math.max(0, dashCountdown - 1);
+            if (tag) tag.textContent = `refresh in ${dashCountdown}s`;
+        }, 1000);
+    }
+
+    function stopDashboardTimers() {
+        if (dashTimer) { clearInterval(dashTimer); dashTimer = null; }
+        if (dashCountdownTimer) { clearInterval(dashCountdownTimer); dashCountdownTimer = null; }
+    }
 
     // ----- sign out ----------------------------------------------------------
 
@@ -397,4 +577,8 @@
     loadTemplateBodies();
     // If users tab is the initial active tab, pre-load it. Otherwise it loads on click.
     if ($(".admin-tab.active")?.dataset.section === "users") loadUsers();
+    if ($(".admin-tab.active")?.dataset.section === "dashboard") {
+        refreshDashboard(true);
+        startDashboardTimers();
+    }
 })();

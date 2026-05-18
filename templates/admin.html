@@ -29,7 +29,8 @@
         </div>
 
         <div class="admin-tabs" role="tablist">
-            <div class="admin-tab active" data-section="connection">Connection</div>
+            <div class="admin-tab active" data-section="dashboard">Dashboard</div>
+            <div class="admin-tab" data-section="connection">Connection</div>
             <div class="admin-tab" data-section="model">Model</div>
             <div class="admin-tab" data-section="sampling">Sampling</div>
             <div class="admin-tab" data-section="system">System Message</div>
@@ -42,8 +43,110 @@
 
         <div class="admin-body" id="admin-body">
 
+            <!-- DASHBOARD -->
+            <div class="admin-section active" data-section="dashboard">
+                <div class="dash-header">
+                    <div class="dash-marquee">
+                        <span class="dash-eyebrow">// SYSTEM CHECK ——————— LIVE</span>
+                        <h2 class="dash-title">Operations</h2>
+                        <p class="dash-sub">A live readout of the instrument. Stats refresh every minute, the heartbeat below should keep beating.</p>
+                    </div>
+                    <div class="dash-status" id="dash-status" data-state="online">
+                        <span class="dash-status-ring" aria-hidden="true">
+                            <span class="dash-status-pulse"></span>
+                        </span>
+                        <span class="dash-status-text">
+                            <span class="lbl">STATUS</span>
+                            <span class="val" id="dash-status-val">ONLINE</span>
+                            <span class="ts" id="dash-status-ts">—</span>
+                        </span>
+                        <span class="dash-status-kanji" aria-hidden="true">通話</span>
+                    </div>
+                </div>
+
+                <div class="dash-grid">
+                    <div class="dash-card span-2">
+                        <div class="dash-card-head">
+                            <span class="dash-card-tag">// 接続</span>
+                            <span class="dash-card-title">Caller ID — Active</span>
+                            <span class="dash-card-meter">
+                                <span class="dash-meter-val" id="dash-active-val">—</span>
+                                <span class="dash-meter-sep">/</span>
+                                <span class="dash-meter-tot" id="dash-active-total">—</span>
+                            </span>
+                        </div>
+                        <div class="dash-bars" id="dash-active-bars" aria-hidden="true"></div>
+                        <div class="dash-card-foot">
+                            <span id="dash-active-list" class="dash-card-foot-list">no active sessions</span>
+                            <span class="dash-card-foot-meta">window <b id="dash-active-window">120</b>s</span>
+                        </div>
+                    </div>
+
+                    <div class="dash-card">
+                        <div class="dash-card-head small">
+                            <span class="dash-card-tag">// 加入者</span>
+                            <span class="dash-card-title">Total Users</span>
+                        </div>
+                        <div class="dash-big" id="dash-total-users">—</div>
+                        <div class="dash-card-foot small">
+                            <span class="dash-card-foot-meta">admins <b id="dash-admin-count">—</b></span>
+                        </div>
+                    </div>
+
+                    <div class="dash-card">
+                        <div class="dash-card-head small">
+                            <span class="dash-card-tag">// 通話中</span>
+                            <span class="dash-card-title">Current Chats</span>
+                        </div>
+                        <div class="dash-big" id="dash-current-chats">—</div>
+                        <div class="dash-spark" id="dash-current-spark" aria-hidden="true"></div>
+                    </div>
+
+                    <div class="dash-card">
+                        <div class="dash-card-head small">
+                            <span class="dash-card-tag">// 記録</span>
+                            <span class="dash-card-title">Total Messages</span>
+                        </div>
+                        <div class="dash-big" id="dash-total-messages">—</div>
+                        <div class="dash-card-foot small">
+                            <span class="dash-card-foot-meta">archived chats <b id="dash-archived">—</b></span>
+                        </div>
+                    </div>
+
+                    <div class="dash-card">
+                        <div class="dash-card-head small">
+                            <span class="dash-card-tag">// 信号</span>
+                            <span class="dash-card-title">Current Messages</span>
+                        </div>
+                        <div class="dash-big" id="dash-current-messages">—</div>
+                        <div class="dash-card-foot small">
+                            <span class="dash-card-foot-meta">live traffic this session</span>
+                        </div>
+                    </div>
+
+                    <div class="dash-card span-2 dash-card-longest">
+                        <div class="dash-card-head">
+                            <span class="dash-card-tag">// 最長</span>
+                            <span class="dash-card-title">Longest Active Chat</span>
+                        </div>
+                        <div class="dash-longest" id="dash-longest">
+                            <span class="dash-longest-name">—</span>
+                            <span class="dash-longest-count">—</span>
+                            <span class="dash-longest-unit">msgs</span>
+                        </div>
+                        <div class="dash-bars" id="dash-top-bars" aria-hidden="true"></div>
+                    </div>
+                </div>
+
+                <div class="dash-feedback" aria-hidden="true">
+                    <span>------- FEEDBACK TO BASE</span>
+                    <span class="dash-scan"></span>
+                    <span class="dash-refresh-tag" id="dash-refresh-tag">refresh in 60s</span>
+                </div>
+            </div>
+
             <!-- CONNECTION -->
-            <div class="admin-section active" data-section="connection">
+            <div class="admin-section" data-section="connection">
                 <h2>Connection</h2>
                 <p class="lede">Point at any OpenAI-compatible endpoint.</p>
 
@@ -262,6 +365,16 @@
                         Fancy thinking indicator (animation + rotating phrases instead of raw reasoning)
                     </label>
                     <small class="hint">When on, the live <span class="kbd">&lt;think&gt;</span> stream is replaced by a small register-mark animation cycling through short status phrases. The reasoning text is suppressed in the chat (still sent to the model).</small>
+                </div>
+
+                <div class="card">
+                    <h3>Composer</h3>
+                    <label class="field" for="max_message_length">User message length cap (characters)</label>
+                    <div class="range-row">
+                        <input type="range" id="max_message_length" min="16" max="2048" step="1" value="{{ config.llm.max_message_length or 256 }}">
+                        <span class="val" id="max_message_length_val">{{ config.llm.max_message_length or 256 }} ch</span>
+                    </div>
+                    <small class="hint">Hard cap on a single composer send. The user's input shows a small counter graphic that empties as they approach this limit.</small>
                 </div>
 
                 <div class="card">
