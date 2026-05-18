@@ -30,9 +30,18 @@
             <span class="pill compacted chat-meta" id="compact-pill" title="Conversation was compacted" style="display:none;">
                 <span class="dot"></span>memory tidied
             </span>
+            <span class="pill sync-pending chat-meta" id="sync-pill" title="New settings pending; will apply once idle" style="display:none;">
+                <span class="dot"></span>update queued
+            </span>
             <span class="spacer"></span>
-            <span class="signed-in-label" style="font-size:12px; color: var(--ink-faint);">signed in as <b>{{ user.username }}</b>{% if user.role == 'admin' %} · admin{% endif %}</span>
-            <button class="gear-btn" id="open-settings" aria-label="Settings" title="Settings">⚙</button>
+            <span class="user-chip" title="Signed in as {{ user.username }}">
+                <span class="user-chip-name">{{ user.username }}</span>{% if user.role == 'admin' %}<span class="user-chip-role">admin</span>{% endif %}
+            </span>
+            {% if user.role == 'admin' %}
+            <a href="/admincontrols" class="tool-btn" id="admin-link" aria-label="Admin controls" title="Admin controls">A</a>
+            {% endif %}
+            <button class="tool-btn" id="open-settings" aria-label="Settings" title="Settings">⚙</button>
+            <button class="tool-btn danger-hover" id="logout-btn" aria-label="Sign out" title="Sign out">⤴</button>
         </div>
 
         <div class="context-bar chat-meta"><div class="fill" id="ctx-fill"></div></div>
@@ -108,16 +117,6 @@
         </div>
 
         <div class="section">
-            <h3>Chat display</h3>
-            <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
-                <input type="checkbox" id="set-hide-chat-meta"
-                       {% if hide_chat_meta %}checked{% endif %}>
-                Hide context length &amp; generation info
-            </label>
-            <small class="hint">Tucks away the connection / context / memory pills above the chat.</small>
-        </div>
-
-        <div class="section">
             <h3>Mind</h3>
             <p style="font-size: 13px; color: var(--ink-soft); margin: 0 0 10px;">
                 Clear this chat and meet a new companion. The old log is archived in your folder; you'll be asked to rename your bot and pick a new mood afterward.
@@ -130,6 +129,9 @@
 
         <div class="section" style="margin-top: 18px; border-top: 1px solid var(--rule); padding-top: 14px;">
             <button class="btn ghost" id="signout-link">Sign out</button>
+            {% if user.role == 'admin' %}
+            <a href="/admincontrols" class="btn ghost" style="margin-left: 8px;">Admin controls</a>
+            {% endif %}
         </div>
     </div>
 </aside>
@@ -215,12 +217,17 @@ window.__APP__ = {
     thinking_enabled: {{ thinking_enabled | tojson }},
     thinking_hidden: {{ thinking_hidden | tojson }},
     thinking_compact_default: {{ thinking_compact_default | tojson }},
+    thinking_indicator_fancy: {{ thinking_indicator_fancy | tojson }},
     stream_speed_ms: {{ stream_speed_ms | tojson }},
     fade_in_ms: {{ fade_in_ms | tojson }},
     hide_chat_meta: {{ hide_chat_meta | tojson }},
     admin_hide_chat_meta: {{ admin_hide_chat_meta | tojson }},
+    sync_autoupdate: {{ sync_autoupdate | tojson }},
+    config_version: {{ config_version | tojson }},
 };
 </script>
+<script src="{{ url_for('static', filename='js/vendor/unicode-animations.global.js') }}"></script>
+<script src="{{ url_for('static', filename='js/thinking-indicator.js') }}"></script>
 <script src="{{ url_for('static', filename='js/chat.js') }}"></script>
 </body>
 </html>

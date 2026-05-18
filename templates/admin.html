@@ -232,13 +232,14 @@
                     <label class="field">Fade-in duration
                         <span style="float:right;" class="val" id="fade_in_ms_val">{{ config.llm.fade_in_ms }}ms</span>
                     </label>
-                    <input type="range" id="fade_in_ms" min="0" max="800" step="10" value="{{ config.llm.fade_in_ms }}">
+                    <input type="range" id="fade_in_ms" min="0" max="2000" step="10" value="{{ config.llm.fade_in_ms }}">
+                    <small class="hint">How long each new chunk takes to fade in. Higher = softer, more gradual reveal.</small>
 
-                    <label class="field">Stream speed hint
+                    <label class="field" style="margin-top: 14px;">Stream speed
                         <span style="float:right;" class="val" id="stream_speed_ms_val">{{ config.llm.stream_speed_ms }}ms/char</span>
                     </label>
-                    <input type="range" id="stream_speed_ms" min="0" max="80" step="1" value="{{ config.llm.stream_speed_ms }}">
-                    <small class="hint">Client-side throttle target. 0 = as fast as the network arrives.</small>
+                    <input type="range" id="stream_speed_ms" min="0" max="500" step="1" value="{{ config.llm.stream_speed_ms }}">
+                    <small class="hint">Client-side throttle. 0 = as fast as the network arrives; large values slow the typewriter down considerably.</small>
                 </div>
 
                 <div class="card">
@@ -256,6 +257,11 @@
                         <input type="checkbox" id="thinking_hidden" {% if config.llm.thinking_hidden %}checked{% endif %}>
                         Hide thinking entirely from the chat UI
                     </label>
+                    <label style="display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px;">
+                        <input type="checkbox" id="thinking_indicator_fancy" {% if config.llm.thinking_indicator_fancy %}checked{% endif %}>
+                        Fancy thinking indicator (animation + rotating phrases instead of raw reasoning)
+                    </label>
+                    <small class="hint">When on, the live <span class="kbd">&lt;think&gt;</span> stream is replaced by a small register-mark animation cycling through short status phrases. The reasoning text is suppressed in the chat (still sent to the model).</small>
                 </div>
 
                 <div class="card">
@@ -287,9 +293,14 @@
 
                 <div class="card">
                     <h3>Apply settings to live sessions</h3>
-                    <p style="font-size: 13px; color: var(--ink-soft); margin: 0 0 6px;">
+                    <p style="font-size: 13px; color: var(--ink-soft); margin: 0 0 10px;">
                         Saving below updates the configuration on disk and in-memory for every running instance. Each user's next message immediately uses the new settings — no relog required, except for changes to <span class="kbd">port</span> or <span class="kbd">lan_visible</span>.
                     </p>
+                    <label style="display: flex; align-items: center; gap: 8px; font-size: 14px;">
+                        <input type="checkbox" id="sync_autoupdate" {% if config.llm.sync_autoupdate %}checked{% endif %}>
+                        Sync Autoupdate
+                    </label>
+                    <small class="hint">When on, every open chat session reloads itself the moment Apply is pressed — per-instance, only once the stream finishes and the composer is empty. Sessions that are mid-reply or mid-typing wait quietly until they're idle, then refresh on their own.</small>
                 </div>
             </div>
 

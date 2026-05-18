@@ -19,6 +19,10 @@
     // Set fade-in CSS var
     document.documentElement.style.setProperty("--fade-in-ms", APP.fade_in_ms + "ms");
 
+    // Stream throttle target (ms per character). When > 0, deltas are drained
+    // one character at a time on a timer rather than appended whole.
+    let streamSpeedMs = Math.max(0, parseInt(APP.stream_speed_ms || 0, 10) || 0);
+
     function showToast(msg, kind) {
         toast.textContent = msg;
         toast.className = "toast show " + (kind || "");
@@ -71,6 +75,9 @@
         const parts = splitThinking(text);
         for (const part of parts) {
             if (part.kind === "think") {
+                // When the fancy indicator is on, suppress the raw historical
+                // reasoning blocks too — the chat reads as a clean dialogue.
+                if (APP.thinking_indicator_fancy) continue;
                 const thinkBlock = makeThinkBlock(part.text,
                     APP.thinking_compact_default ? false : true);
                 el.appendChild(thinkBlock);
@@ -175,9 +182,15 @@
     // Incremental streaming parser state:
     //   mode: "text" | "think" | "tag"
     //   tagBuf: partial tag like "<thi"
-    //   textTarget: the DOM node currently receiving plain text chunks
-    //   thinkTarget: the .think-body node receiving thinking text
-    //   thinkWrap: the .think wrapper element
+    //   contentEl: the .content node receiving normal text chunks
+    //   thinkBody: the .think-body node receiving raw thinking text (legacy)
+    //   thinkIndicator: ThinkingIndicator handle for fancy indicator mode
+    //   renderQueue: [{target, text}] of visible chunks awaiting throttled append.
+    //                Hidden (suppressed) think text never enters this queue, so
+    //                throttle ticks are spent only on characters the user sees.
+    //   renderTimer: setTimeout handle for the next throttled char flush
+    //   streamDone: set true when the server-side stream finished
+    //   onDrained: optional callback fired once renderQueue empties after streamDone
     let streamState = null;
 
     async function send(text) {
@@ -202,6 +215,11 @@
             contentEl: bubble,
             thinkWrap: null,
             thinkBody: null,
+            thinkIndicator: null,
+            renderQueue: [],
+            renderTimer: null,
+            streamDone: false,
+            onDrained: null,
         };
         chatBody.appendChild(currentAssistantEl);
         scrollToBottom(true);
@@ -225,17 +243,39 @@
             showToast("Connection error: " + e.message, "bad");
             bubble.classList.remove("streaming");
         } finally {
-            sending = false;
-            sendBtn.disabled = false;
-            if (currentContentEl) {
-                currentContentEl.classList.remove("streaming");
-                // Finalize: tag the time
-                const timeEl = currentAssistantEl.querySelector(".time");
-                if (timeEl) timeEl.textContent = formatTime(Math.floor(Date.now() / 1000));
+            // Mark the network stream finished; the throttled drainer will
+            // finalize visuals once it flushes the last queued character.
+            if (streamState) {
+                streamState.streamDone = true;
+                streamState.onDrained = finalizeAssistant;
+                if (streamState.renderQueue.length === 0 && !streamState.renderTimer) {
+                    finalizeAssistant();
+                }
+            } else {
+                finalizeAssistant();
             }
-            currentAssistantEl = null;
-            currentContentEl = null;
         }
+    }
+
+    function finalizeAssistant() {
+        sending = false;
+        sendBtn.disabled = false;
+        if (currentContentEl) {
+            currentContentEl.classList.remove("streaming");
+            const timeEl = currentAssistantEl.querySelector(".time");
+            if (timeEl) timeEl.textContent = formatTime(Math.floor(Date.now() / 1000));
+        }
+        // Tear down any live thinking indicator that's still hanging around.
+        if (streamState && streamState.thinkIndicator) {
+            streamState.thinkIndicator.dispose();
+            streamState.thinkIndicator = null;
+        }
+        currentAssistantEl = null;
+        currentContentEl = null;
+        streamState = null;
+        // If sync-autoupdate was deferred while we were streaming, this is
+        // the right moment to re-check it.
+        maybeApplyPendingSync();
     }
 
     async function consumeSSE(response) {
@@ -278,7 +318,8 @@
             appendStreamingText(obj.text || "");
             scrollToBottom();
         } else if (obj.type === "done" || obj.type === "end") {
-            // stream completed
+            // The HTTP reader will close right after; finalize will run in
+            // the send() finally block once the drain queue empties.
         } else if (obj.type === "error") {
             showToast("LLM error: " + obj.message, "bad");
             if (currentContentEl) {
@@ -296,34 +337,58 @@
 
     function appendStreamingText(chunk) {
         liveBuffer += chunk;
-        feedStream(streamState, chunk);
+        if (!streamState) return;
+        // Parse at network speed so the <think> state machine reacts
+        // immediately. Visible characters are pushed onto renderQueue and
+        // throttled separately; hidden (think-suppressed) text never enters
+        // the queue, so it doesn't steal throttle ticks from the response.
+        parseChunk(streamState, chunk);
+        kickRenderDrain(streamState);
+    }
+
+    function ensureThinkIndicator(state) {
+        if (state.thinkIndicator) return state.thinkIndicator;
+        const handle = window.ThinkingIndicator.create({ host: state.contentEl });
+        handle.start();
+        state.thinkIndicator = handle;
+        return handle;
+    }
+
+    function disposeThinkIndicator(state) {
+        if (state.thinkIndicator) {
+            state.thinkIndicator.dispose();
+            state.thinkIndicator = null;
+        }
     }
 
     /**
-     * Incremental SSE-text-to-DOM parser.
-     * Detects <think>...</think> across chunk boundaries, opens/closes think
-     * blocks, and appends new text as a single fade-in span per chunk.
-     * Already-rendered DOM is never rewritten, so fade-in only runs once.
+     * Synchronous parser. Consumes whatever just arrived from the network,
+     * walks the <think>…</think> state machine, and pushes visible chunks
+     * onto state.renderQueue. Hidden think text is dropped, NOT queued.
      */
-    function feedStream(state, chunk) {
+    function parseChunk(state, chunk) {
+        const fancyThinking = !!APP.thinking_indicator_fancy;
         let i = 0;
-        let pending = "";   // characters not yet flushed for the current mode
+        let pending = "";
 
-        const flushPending = () => {
+        const emitPending = () => {
             if (!pending) return;
             if (state.mode === "text") {
-                appendFadedText(state.contentEl, pending);
+                state.renderQueue.push({ target: state.contentEl, text: pending });
             } else if (state.mode === "think") {
-                if (APP.thinking_enabled) {
+                if (fancyThinking) {
+                    ensureThinkIndicator(state);
+                    // raw reasoning suppressed; don't queue it
+                } else if (APP.thinking_enabled) {
                     if (!state.thinkBody) {
                         const wrap = makeThinkBlock("", !APP.thinking_compact_default);
                         state.thinkWrap = wrap;
                         state.thinkBody = wrap.querySelector(".think-body");
                         state.contentEl.appendChild(wrap);
                     }
-                    appendFadedText(state.thinkBody, pending);
+                    state.renderQueue.push({ target: state.thinkBody, text: pending });
                 }
-                // If thinking is disabled at the LLM/UI level we drop the text.
+                // else thinking_hidden: drop
             }
             pending = "";
         };
@@ -332,29 +397,30 @@
             const ch = chunk[i];
 
             if (state.mode === "tag") {
-                // Accumulating either an opening or closing tag.
                 state.tagBuf += ch;
                 if (state.tagBuf === "<think>") {
                     state.mode = "think";
                     state.tagBuf = "";
+                    if (fancyThinking) ensureThinkIndicator(state);
                 } else if (state.tagBuf === "</think>") {
                     state.mode = "text";
                     state.tagBuf = "";
                     state.thinkWrap = null;
                     state.thinkBody = null;
+                    if (fancyThinking) disposeThinkIndicator(state);
                 } else if (!"<think>".startsWith(state.tagBuf) &&
                            !"</think>".startsWith(state.tagBuf)) {
-                    // Not actually a think tag — treat the accumulated chars as text.
+                    // Not a think tag — fold the accumulated chars back into pending text.
                     pending += state.tagBuf;
                     state.tagBuf = "";
-                    state.mode = (state.thinkBody ? "think" : "text");
+                    state.mode = (state.thinkBody || state.thinkIndicator) ? "think" : "text";
                 }
                 i++;
                 continue;
             }
 
             if (ch === "<") {
-                flushPending();
+                emitPending();
                 state.mode = "tag";
                 state.tagBuf = "<";
                 i++;
@@ -364,14 +430,62 @@
             pending += ch;
             i++;
         }
-        flushPending();
-        scrollToBottom();
+        emitPending();
+    }
+
+    function kickRenderDrain(state) {
+        if (state.renderTimer) return;
+
+        const finishIfReady = () => {
+            if (state.streamDone &&
+                state.renderQueue.length === 0 &&
+                !state.renderTimer &&
+                state.onDrained) {
+                const fn = state.onDrained;
+                state.onDrained = null;
+                fn();
+            }
+        };
+
+        if (streamSpeedMs <= 0) {
+            // Greedy: flush everything queued in one go.
+            while (state.renderQueue.length > 0) {
+                const item = state.renderQueue.shift();
+                appendFadedText(item.target, item.text);
+            }
+            scrollToBottom();
+            finishIfReady();
+            return;
+        }
+
+        const step = () => {
+            state.renderTimer = null;
+            if (state.renderQueue.length === 0) {
+                finishIfReady();
+                return;
+            }
+            const item = state.renderQueue[0];
+            const ch = item.text.charAt(0);
+            item.text = item.text.slice(1);
+            if (item.text.length === 0) state.renderQueue.shift();
+            appendFadedText(item.target, ch);
+            scrollToBottom();
+            if (state.renderQueue.length > 0) {
+                state.renderTimer = setTimeout(step, streamSpeedMs);
+            } else {
+                finishIfReady();
+            }
+        };
+        state.renderTimer = setTimeout(step, streamSpeedMs);
     }
 
     function appendFadedText(target, text) {
         if (!text) return;
         const span = document.createElement("span");
         span.className = "fade-chunk";
+        // Inline the configured fade duration so admin changes take effect
+        // without reloading the page.
+        span.style.animationDuration = (APP.fade_in_ms || 220) + "ms";
         span.textContent = text;
         target.appendChild(span);
     }
@@ -464,17 +578,6 @@
             await saveSettings({ bot_name: v });
         }, 600);
     });
-
-    // Hide chat meta (per-user override) — settings drawer checkbox.
-    const hideMetaCb = document.getElementById("set-hide-chat-meta");
-    if (hideMetaCb) {
-        hideMetaCb.addEventListener("change", async (e) => {
-            const on = !!e.target.checked;
-            body.classList.toggle("chat-meta-hidden", on);
-            APP.user.hide_chat_meta = on;
-            await saveSettings({ hide_chat_meta: on });
-        });
-    }
 
     // Zip
     const zipInput = document.getElementById("set-zip");
@@ -599,6 +702,14 @@
         window.location.href = "/login";
     }
     document.getElementById("signout-link").addEventListener("click", signOut);
+    // Toolbar logout button (visible upper-bar control).
+    const toolbarLogout = document.getElementById("logout-btn");
+    if (toolbarLogout) {
+        toolbarLogout.addEventListener("click", (e) => {
+            e.preventDefault();
+            signOut();
+        });
+    }
 
     async function saveSettings(patch) {
         try {
@@ -626,6 +737,54 @@
         connPill.querySelector(".dot").style.background = ok ? "var(--moss)" : "#c23b3b";
         connText.textContent = label;
     }
+
+    // ---- Sync Autoupdate ---------------------------------------------------
+    //
+    // Polls /api/config_version every few seconds. When the server's
+    // last_saved timestamp moves past the version this page booted with AND
+    // the admin has Sync Autoupdate enabled, schedule a reload — but only
+    // fire it once the user isn't streaming and the composer is empty.
+    let knownVersion = parseInt(APP.config_version || 0, 10) || 0;
+    let syncEnabled  = !!APP.sync_autoupdate;
+    let syncPending  = false;
+    const syncPill = document.getElementById("sync-pill");
+
+    function isIdle() {
+        // Idle = no live stream AND composer empty.
+        if (sending) return false;
+        const t = (input.value || "").trim();
+        if (t.length > 0) return false;
+        return true;
+    }
+
+    function maybeApplyPendingSync() {
+        if (!syncPending || !syncEnabled) return;
+        if (!isIdle()) return;
+        // Idle and update queued — refresh now.
+        window.location.reload();
+    }
+
+    async function pollConfigVersion() {
+        try {
+            const r = await fetch("/api/config_version", { credentials: "same-origin" });
+            const d = await r.json();
+            if (!d || !d.ok) return;
+            syncEnabled = !!d.sync_autoupdate;
+            const v = parseInt(d.version || 0, 10) || 0;
+            if (v > knownVersion) {
+                syncPending = true;
+                if (syncPill) syncPill.style.display = "";
+                if (syncEnabled) maybeApplyPendingSync();
+            }
+        } catch (e) { /* network blip, try later */ }
+    }
+    setInterval(pollConfigVersion, 4000);
+
+    // Watch for the user finishing typing / sending so we can apply a queued
+    // reload as soon as both conditions clear.
+    input.addEventListener("input", () => {
+        if (syncPending && syncEnabled) maybeApplyPendingSync();
+    });
 
     // ---- Boot --------------------------------------------------------------
     loadHistory().then(() => setConnected(true, "ready"));
