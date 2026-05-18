@@ -1,0 +1,19 @@
+{
+  "username": "drew",
+  "name": "Drew",
+  "email": "roboticsco@gmail.com",
+  "password": "1928",
+  "zip_code": "95472",
+  "personality": "I love cute machines.",
+  "role": "admin",
+  "bot_name": "Bots",
+  "persona": "C",
+  "ui": {
+    "theme": "dusk",
+    "font_size": 15,
+    "bubble_shape": "rounded"
+  },
+  "created": 1779057640,
+  "chat_count": 3,
+  "thinking_on": true
+}

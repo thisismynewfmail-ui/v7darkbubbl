@@ -1,0 +1,18 @@
+{
+  "username": "Tester",
+  "name": "Test Person A",
+  "email": "tester@gmai.com",
+  "password": "1928",
+  "zip_code": "95472",
+  "personality": "A test user.",
+  "role": "base",
+  "bot_name": "Bippy",
+  "persona": "B",
+  "ui": {
+    "theme": "luna",
+    "font_size": 15,
+    "bubble_shape": "rounded"
+  },
+  "created": 1779058426,
+  "chat_count": 2
+}
