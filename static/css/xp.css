@@ -1462,6 +1462,187 @@ input[type=checkbox] {
 }
 .gear-btn:hover { background: var(--ink); color: var(--paper-cool); border-color: var(--ink); }
 
+/* =========================================================================
+   Chat toolbar — refreshed buttons + signed-in chip.
+   ========================================================================= */
+
+.chat-toolbar .tool-btn {
+    width: 28px; height: 28px;
+    flex: 0 0 28px;
+    border-radius: 0;
+    background: transparent;
+    border: 1px solid var(--rule);
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 13px;
+    font-family: var(--type-mono);
+    line-height: 1;
+    color: var(--ink-soft);
+    text-decoration: none;
+    transition: background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease);
+}
+.chat-toolbar .tool-btn:hover {
+    background: var(--ink);
+    color: var(--paper-cool);
+    border-color: var(--ink);
+}
+.chat-toolbar .tool-btn.danger-hover:hover {
+    background: var(--vermilion);
+    color: #fff;
+    border-color: var(--vermilion);
+}
+
+.chat-toolbar .user-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border: 1px solid var(--rule-soft);
+    background: transparent;
+    font-family: var(--type-mono);
+    font-size: 10px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    max-width: 200px;
+    min-width: 0;
+}
+.chat-toolbar .user-chip-name {
+    color: var(--ink);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+.chat-toolbar .user-chip-role {
+    padding: 1px 6px;
+    border: 1px solid var(--vermilion);
+    color: var(--vermilion-deep);
+    font-size: 9px;
+    letter-spacing: .14em;
+}
+
+.chat-toolbar .pill.sync-pending {
+    border-color: var(--gold);
+    color: #6b5320;
+}
+.chat-toolbar .pill.sync-pending .dot {
+    background: var(--gold);
+    animation: blip 1.4s infinite;
+}
+
+/* =========================================================================
+   Thinking indicator — "fancy" animation that replaces raw <think> stream.
+   A register-mark crosshair with three pulsing rings, a rotating phrase,
+   and a small trailing ellipsis. Lives inside the assistant bubble's
+   .content node, so it inherits the bubble's text color and size.
+   ========================================================================= */
+
+.think-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 2px 0 4px;
+    padding: 4px 0;
+    color: var(--vermilion);
+    font-family: var(--type-mono);
+    font-size: 12px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    vertical-align: baseline;
+}
+.think-indicator-mark {
+    display: inline-block;
+    width: 1.6em;
+    height: 1.6em;
+    flex: 0 0 1.6em;
+    color: var(--vermilion);
+    position: relative;
+    top: 1px;
+}
+.think-indicator-mark svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+}
+.think-indicator-mark .ti-ring {
+    transform-origin: 16px 16px;
+    animation: tiRingPulse 2.8s var(--ease) infinite;
+    opacity: .8;
+}
+.think-indicator-mark .ti-ring-1 { animation-delay: 0s;    }
+.think-indicator-mark .ti-ring-2 { animation-delay: -.7s;  }
+.think-indicator-mark .ti-ring-3 { animation-delay: -1.4s; }
+.think-indicator-mark .ti-cross {
+    opacity: .45;
+    animation: tiCrossBreathe 3.6s ease-in-out infinite;
+}
+.think-indicator-mark .ti-dot {
+    transform-origin: 16px 16px;
+    animation: tiDotPulse 1.4s ease-in-out infinite;
+}
+@keyframes tiRingPulse {
+    0%   { transform: scale(.35); opacity: 0; }
+    25%  { opacity: .85; }
+    100% { transform: scale(1.0);  opacity: 0; }
+}
+@keyframes tiCrossBreathe {
+    0%, 100% { opacity: .25; }
+    50%      { opacity: .65; }
+}
+@keyframes tiDotPulse {
+    0%, 100% { transform: scale(1);   opacity: .9; }
+    50%      { transform: scale(1.6); opacity: .4; }
+}
+
+.think-indicator-phrase {
+    color: var(--ink-soft);
+    transition: opacity .22s var(--ease), transform .22s var(--ease);
+    opacity: 1;
+    display: inline-block;
+    min-width: 0;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+    max-width: 32ch;
+}
+.think-indicator-phrase.ti-hide {
+    opacity: 0;
+    transform: translateY(-2px);
+}
+.think-indicator-phrase.ti-show {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.think-indicator-dots {
+    display: inline-flex;
+    gap: 3px;
+    align-items: center;
+    line-height: 0;
+}
+.think-indicator-dots i {
+    display: inline-block;
+    width: 3px; height: 3px;
+    border-radius: 50%;
+    background: var(--ink-faint);
+    opacity: .3;
+    animation: tiDots 1.4s ease-in-out infinite;
+}
+.think-indicator-dots i:nth-child(2) { animation-delay: .2s; }
+.think-indicator-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes tiDots {
+    0%, 100% { opacity: .25; transform: translateY(0); }
+    50%      { opacity: 1;   transform: translateY(-1px); }
+}
+
+/* When the admin has hidden thinking entirely OR the user's bubble already
+   has the thinking_hidden body class, the indicator should follow suit.
+   We keep it visible by default though: the indicator is the whole point. */
+body.think-hidden .think-indicator { display: none; }
+
 /* Scrollbars — slim, ink-toned. */
 .chat-body::-webkit-scrollbar, .drawer-body::-webkit-scrollbar,
 .admin-body::-webkit-scrollbar, .login-body::-webkit-scrollbar,
@@ -1495,17 +1676,36 @@ input[type=checkbox] {
 @media (max-width: 540px) {
     .chat-toolbar {
         font-size: 10px;
-        padding: 8px 10px;
-        gap: 6px;
+        padding: 8px 8px;
+        gap: 5px;
+        flex-wrap: nowrap;          /* keep buttons on one row */
+        overflow: hidden;
     }
     .chat-toolbar .pill {
-        padding: 3px 8px;
+        padding: 2px 7px;
         font-size: 9px;
-        letter-spacing: .1em;
+        letter-spacing: .08em;
     }
-    .chat-toolbar > span:last-of-type {
-        display: none; /* "signed in as" line hidden on small screens */
+    .chat-toolbar .pill.compacted,
+    .chat-toolbar .pill.sync-pending {
+        /* Status pills can wrap below buttons via a second row when needed. */
+        font-size: 8.5px;
     }
+    /* The signed-in chip becomes a compact dot+name with no role tag. */
+    .chat-toolbar .user-chip {
+        padding: 2px 6px;
+        font-size: 9px;
+        max-width: 96px;
+    }
+    .chat-toolbar .user-chip-role { display: none; }
+    .chat-toolbar .tool-btn {
+        width: 26px; height: 26px;
+        flex: 0 0 26px;
+        font-size: 12px;
+    }
+    /* On the narrowest screens, hide context/compact pills behind the
+       gear; keep connection + buttons + user chip visible. */
+    .chat-toolbar #ctx-pill { display: none; }
     .msg .bubble {
         max-width: 88%;
         font-size: 15px;

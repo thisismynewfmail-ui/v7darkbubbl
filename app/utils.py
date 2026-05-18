@@ -167,9 +167,11 @@ def default_config() -> Dict[str, Any]:
             "thinking_enabled": True,
             "thinking_hidden": False,
             "thinking_compact_default": True,
-            "hide_chat_meta": False,  # admin-wide default; users can override
+            "thinking_indicator_fancy": True,  # show animated indicator + rotating motds instead of raw think block
+            "hide_chat_meta": False,  # admin-wide default
             "stream_speed_ms": 18,    # per-character delay client side
             "fade_in_ms": 220,
+            "sync_autoupdate": False, # broadcast Apply Settings to live sessions
         },
         "sampling": {
             "temperature": 0.85,

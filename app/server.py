@@ -140,10 +140,13 @@ def create_app(base_dir: str) -> Flask:
             thinking_enabled=cfg.get("llm", {}).get("thinking_enabled", True),
             thinking_hidden=cfg.get("llm", {}).get("thinking_hidden", False),
             thinking_compact_default=cfg.get("llm", {}).get("thinking_compact_default", True),
+            thinking_indicator_fancy=cfg.get("llm", {}).get("thinking_indicator_fancy", True),
             stream_speed_ms=cfg.get("llm", {}).get("stream_speed_ms", 18),
             fade_in_ms=cfg.get("llm", {}).get("fade_in_ms", 220),
             hide_chat_meta=effective_hide_meta,
             admin_hide_chat_meta=admin_hide_meta,
+            sync_autoupdate=bool(cfg.get("llm", {}).get("sync_autoupdate", False)),
+            config_version=int(cfg.get("last_saved", 0) or 0),
         )
 
     @app.route("/admincontrols")
@@ -253,6 +256,20 @@ def create_app(base_dir: str) -> Flask:
         if not rec:
             return _json_error("Not logged in.", 401)
         return jsonify({"ok": True, "user": _public_user(rec)})
+
+    @app.get("/api/config_version")
+    def api_config_version():
+        # Public to logged-in users so the chat client can detect Apply
+        # Settings broadcasts without admin privileges.
+        if not _require_user():
+            return _json_error("Not logged in.", 401)
+        cfg = get_config()
+        llm_cfg = cfg.get("llm", {})
+        return jsonify({
+            "ok": True,
+            "version": int(cfg.get("last_saved", 0) or 0),
+            "sync_autoupdate": bool(llm_cfg.get("sync_autoupdate", False)),
+        })
 
     @app.post("/api/user/settings")
     def api_user_settings():
@@ -417,8 +434,8 @@ def create_app(base_dir: str) -> Flask:
             llm_cfg["context_size"] = max(512, int(llm_cfg.get("context_size", 8196)))
             llm_cfg["compaction_threshold"] = min(0.99, max(0.1, float(
                 llm_cfg.get("compaction_threshold", 0.8))))
-            llm_cfg["stream_speed_ms"] = max(0, int(llm_cfg.get("stream_speed_ms", 18)))
-            llm_cfg["fade_in_ms"] = max(0, int(llm_cfg.get("fade_in_ms", 220)))
+            llm_cfg["stream_speed_ms"] = max(0, min(2000, int(llm_cfg.get("stream_speed_ms", 18))))
+            llm_cfg["fade_in_ms"] = max(0, min(3000, int(llm_cfg.get("fade_in_ms", 220))))
 
             s = new_cfg.setdefault("sampling", {})
             s["temperature"] = float(s.get("temperature", 0.85))
