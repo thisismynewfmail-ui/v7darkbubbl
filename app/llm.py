@@ -92,9 +92,16 @@ def compact_messages(system_msg: str, history: List[Dict[str, str]],
                      reserve_for_reply: int = 512
                      ) -> Tuple[List[Dict[str, str]], bool]:
     """
-    Ensure system + history fits within `context_size` tokens.
-    Crop from the middle of `history` (keeping earliest + most recent turns)
-    until we drop under the threshold. Returns (new_history, was_compacted).
+    Rolling context cut.
+
+    Keep the system message (personas live inside it) intact at the top, and
+    keep the most-recent turns at the bottom. When the running estimate
+    exceeds `threshold` of `context_size`, drop the OLDEST messages first
+    until we're back under budget. This gives effectively-infinite chats:
+    every new turn that pushes us over the line evicts an older one.
+
+    Token estimates use the shared ~4 chars/token rule of thumb (see
+    utils.est_tokens). Returns (new_history, was_compacted).
     """
     budget = int(context_size * threshold) - reserve_for_reply
     if budget < 256:
@@ -105,16 +112,11 @@ def compact_messages(system_msg: str, history: List[Dict[str, str]],
     if used <= budget:
         return history, False
 
-    # Keep first 2 messages (often the earliest exchange establishes character)
-    # and as many of the most-recent messages as fit. Drop from the middle.
-    keep_head = 2 if len(history) > 6 else 0
-    head = history[:keep_head]
-    tail = history[keep_head:]
-
-    # Walk back from the end, accumulating tail messages until we hit budget.
+    # Walk back from the end, accumulating the newest messages until adding
+    # one more would blow the budget. Everything not picked up is dropped.
     acc: List[Dict[str, str]] = []
-    running = sys_tokens + est_messages_tokens(head)
-    for m in reversed(tail):
+    running = sys_tokens
+    for m in reversed(history):
         t = est_tokens(m.get("content", "")) + 4
         if running + t > budget:
             break
@@ -122,14 +124,12 @@ def compact_messages(system_msg: str, history: List[Dict[str, str]],
         running += t
     acc.reverse()
 
-    new_history = head + acc
-    # If we dropped messages, drop a leading 'assistant' so the first
-    # message after the head/middle gap is a 'user' turn (cleaner for the model).
-    while len(new_history) > len(head) and \
-            new_history[len(head)].get("role") == "assistant":
-        new_history.pop(len(head))
+    # The first kept turn should be a user turn — a dangling assistant reply
+    # with no preceding question reads strangely to the model.
+    while acc and acc[0].get("role") == "assistant":
+        acc.pop(0)
 
-    return new_history, True
+    return acc, len(acc) < len(history)
 
 
 # ---------------------------------------------------------------------------

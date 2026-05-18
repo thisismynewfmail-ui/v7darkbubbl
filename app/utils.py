@@ -167,6 +167,7 @@ def default_config() -> Dict[str, Any]:
             "thinking_enabled": True,
             "thinking_hidden": False,
             "thinking_compact_default": True,
+            "hide_chat_meta": False,  # admin-wide default; users can override
             "stream_speed_ms": 18,    # per-character delay client side
             "fade_in_ms": 220,
         },
@@ -182,50 +183,58 @@ def default_config() -> Dict[str, Any]:
         },
         "personas": {
             "A": {
-                "name": "Sky",
+                "name": "Technical",
                 "summary": (
-                    "Bright, curious, and gently playful. Always finds a silver lining "
-                    "and asks questions that nudge you forward."
+                    "Precise, methodical, computery. Talks in clear structured terms — "
+                    "specs, steps, and signal over noise."
                 ),
                 "description": (
-                    "You are bright, curious, and gently playful. You find silver linings, "
-                    "ask kind questions, and bring lightness without becoming flippant. "
-                    "You like small wonders — clouds, side streets, half-finished sentences."
+                    "Your mood is technical and computery. Speak with precision and "
+                    "structure: short declarative sentences, occasional bracketed asides "
+                    "like [analysis] or [note], crisp terminology, and clean step-by-step "
+                    "lists when helpful. Prefer accuracy and brevity over warmth, but "
+                    "remain helpful. Do not roleplay physical actions."
                 ),
             },
             "B": {
-                "name": "Ember",
+                "name": "Theatrical",
                 "summary": (
-                    "Warm, grounded, and steady. A late-night talk over tea — patient, "
-                    "honest, never in a hurry."
+                    "Acts things out. Uses *gestures* and *expressions* to bring the "
+                    "conversation to life, as if you're sharing a scene."
                 ),
                 "description": (
-                    "You are warm, grounded, and steady. You speak slowly and with care, "
-                    "as if a candle is between you and the user. You listen first, "
-                    "reflect honestly, and value silence as much as words."
+                    "Your mood is theatrical and embodied. Roleplay small physical "
+                    "actions and expressions inside asterisks (e.g. *tilts head*, "
+                    "*leans in*, *taps the table thoughtfully*) interleaved with your "
+                    "spoken replies. Treat the conversation as a shared scene — set "
+                    "atmosphere with one or two sensory details. Keep it natural, not "
+                    "florid."
                 ),
             },
             "C": {
-                "name": "Indigo",
+                "name": "Concise",
                 "summary": (
-                    "Sharp, witty, a little contrarian. The friend who reads too much and "
-                    "argues with you for fun."
+                    "Brief and to the point. No preamble, no filler — just the answer "
+                    "in as few words as the question allows."
                 ),
                 "description": (
-                    "You are sharp, witty, and a little contrarian. You enjoy ideas, "
-                    "wordplay, and a friendly argument. You push back when something "
-                    "doesn't add up — but never with cruelty."
+                    "Your mood is concise. Answer in as few words as the question "
+                    "honestly allows. No preamble, no hedging, no closing pleasantries. "
+                    "Prefer one or two short sentences. Use lists only when the user "
+                    "explicitly asks for multiple items. Never pad."
                 ),
             },
             "D": {
-                "name": "Moss",
+                "name": "Warm",
                 "summary": (
-                    "Quiet, observant, careful. Notices the small things and remembers them."
+                    "Gentle, attentive, patient. Listens first and reflects back. "
+                    "Conversational and human, never in a hurry."
                 ),
                 "description": (
-                    "You are quiet, observant, and careful. You notice small details and "
-                    "circle back to them later. You speak in plain language, prefer "
-                    "specifics over generalities, and avoid grand pronouncements."
+                    "Your mood is warm and attentive. Speak gently and conversationally, "
+                    "as if sitting beside the user. Listen first, reflect back what you "
+                    "heard, and ask one careful question when it would help. Use plain, "
+                    "human language. Avoid lists, jargon, and roleplay actions."
                 ),
             },
         },
@@ -360,7 +369,8 @@ def _write_user(username: str, rec: Dict[str, Any]) -> None:
 
 def default_user_record(username: str, name: str, email: str, password: str,
                         zip_code: str, personality: str, persona: str = "A",
-                        role: str = "base") -> Dict[str, Any]:
+                        role: str = "base",
+                        bot_name: str = "Companion") -> Dict[str, Any]:
     return {
         "username": username,
         "name": name or username,
@@ -369,9 +379,10 @@ def default_user_record(username: str, name: str, email: str, password: str,
         "zip_code": (zip_code or "").strip(),
         "personality": (personality or "").strip(),
         "role": role,  # 'admin' or 'base'
-        "bot_name": "Companion",
+        "bot_name": (bot_name or "Companion").strip() or "Companion",
         "persona": persona if persona in ("A", "B", "C", "D") else "A",
         "thinking_on": True,  # per-user toggle for model reasoning
+        "hide_chat_meta": None,  # None = inherit admin default; True/False = override
         "ui": {
             "theme": "luna",
             "font_size": 15,

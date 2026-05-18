@@ -14,7 +14,6 @@
     const compactPill = document.getElementById("compact-pill");
     const connPill = document.getElementById("conn-pill");
     const connText = document.getElementById("conn-text");
-    const titleLabel = document.getElementById("title-label");
     const toast = document.getElementById("toast");
 
     // Set fade-in CSS var
@@ -462,10 +461,20 @@
         botSaveTimer = setTimeout(async () => {
             const v = botInput.value.trim() || "Companion";
             APP.user.bot_name = v;
-            titleLabel.textContent = `${v} — chatting with ${APP.user.name}`;
             await saveSettings({ bot_name: v });
         }, 600);
     });
+
+    // Hide chat meta (per-user override) — settings drawer checkbox.
+    const hideMetaCb = document.getElementById("set-hide-chat-meta");
+    if (hideMetaCb) {
+        hideMetaCb.addEventListener("change", async (e) => {
+            const on = !!e.target.checked;
+            body.classList.toggle("chat-meta-hidden", on);
+            APP.user.hide_chat_meta = on;
+            await saveSettings({ hide_chat_meta: on });
+        });
+    }
 
     // Zip
     const zipInput = document.getElementById("set-zip");
@@ -478,18 +487,20 @@
         }, 700);
     });
 
-    // ---- Reset Mind flow ---------------------------------------------------
+    // ---- Destroy Mind flow -------------------------------------------------
     //
-    // 1. Click Reset Mind            → opens a warning dialog (modal).
+    // 1. Click Destroy Mind          → opens a warning dialog (modal).
     // 2. Confirm                     → POST /api/user/reset (archive log).
-    // 3. Show the novel persona      → user picks one of A/B/C/D.
-    //    reselect overlay
-    // 4. Pick                        → POST /api/user/settings (persona=X),
+    // 3. Bot-name rename overlay     → user (re)names their companion.
+    // 4. Persona reselect overlay    → user picks one of A/B/C/D moods.
+    // 5. Pick                        → POST /api/user/settings (persona=X),
     //                                  close overlay, reload empty chat.
     //
     // Per-user only: every step here targets the logged-in user's record.
     const warnScrim = document.getElementById("reset-warn-scrim");
+    const renameOverlay = document.getElementById("rename-overlay");
     const reselectOverlay = document.getElementById("reselect-overlay");
+    const renameInput = document.getElementById("rename-bot-input");
 
     function openWarn() {
         warnScrim.classList.add("open");
@@ -498,6 +509,18 @@
     function closeWarn() {
         warnScrim.classList.remove("open");
         warnScrim.setAttribute("aria-hidden", "true");
+    }
+    function openRename() {
+        if (renameInput) renameInput.value = APP.user.bot_name || "";
+        renameOverlay.classList.add("open");
+        renameOverlay.setAttribute("aria-hidden", "false");
+        if (renameInput) {
+            setTimeout(() => { renameInput.focus(); renameInput.select(); }, 50);
+        }
+    }
+    function closeRename() {
+        renameOverlay.classList.remove("open");
+        renameOverlay.setAttribute("aria-hidden", "true");
     }
     function openReselect() {
         reselectOverlay.classList.add("open");
@@ -528,8 +551,28 @@
         chatBody.innerHTML = "";
         updateContext(0, contextSize, 0.8);
         closeWarn();
+        openRename();
+    });
+
+    document.getElementById("rename-continue").addEventListener("click", async () => {
+        const v = (renameInput && renameInput.value.trim()) || "Companion";
+        // Reflect in settings drawer and persist.
+        APP.user.bot_name = v;
+        const drawerBotInput = document.getElementById("set-bot-name");
+        if (drawerBotInput) drawerBotInput.value = v;
+        await saveSettings({ bot_name: v });
+        closeRename();
         openReselect();
     });
+
+    if (renameInput) {
+        renameInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                document.getElementById("rename-continue").click();
+            }
+        });
+    }
 
     document.querySelectorAll(".reselect-card").forEach((card) => {
         card.addEventListener("click", async () => {
@@ -549,26 +592,12 @@
         });
     });
 
-    // Thinking toggle (per-user, persisted via /api/user/settings)
-    const thinkToggle = document.getElementById("think-toggle");
-    const thinkLabel = document.getElementById("think-label");
-    if (thinkToggle) {
-        thinkToggle.addEventListener("click", async () => {
-            const next = !thinkToggle.classList.contains("on");
-            thinkToggle.classList.toggle("on", next);
-            thinkToggle.setAttribute("aria-pressed", String(next));
-            if (thinkLabel) thinkLabel.textContent = "thinking " + (next ? "on" : "off");
-            APP.user.thinking_on = next;
-            await saveSettings({ thinking_on: next });
-        });
-    }
-
-    // Sign out
+    // Sign out — only available from the settings drawer now that the
+    // fake-window controls are gone.
     async function signOut() {
         await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
         window.location.href = "/login";
     }
-    document.getElementById("logout-btn").addEventListener("click", signOut);
     document.getElementById("signout-link").addEventListener("click", signOut);
 
     async function saveSettings(patch) {

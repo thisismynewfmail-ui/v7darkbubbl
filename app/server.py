@@ -129,6 +129,9 @@ def create_app(base_dir: str) -> Flask:
         if not rec:
             return redirect(url_for("login"))
         cfg = get_config()
+        admin_hide_meta = bool(cfg.get("llm", {}).get("hide_chat_meta", False))
+        user_hide_meta = rec.get("hide_chat_meta")
+        effective_hide_meta = admin_hide_meta if user_hide_meta is None else bool(user_hide_meta)
         return render_template(
             "chat.html",
             user=rec,
@@ -139,6 +142,8 @@ def create_app(base_dir: str) -> Flask:
             thinking_compact_default=cfg.get("llm", {}).get("thinking_compact_default", True),
             stream_speed_ms=cfg.get("llm", {}).get("stream_speed_ms", 18),
             fade_in_ms=cfg.get("llm", {}).get("fade_in_ms", 220),
+            hide_chat_meta=effective_hide_meta,
+            admin_hide_chat_meta=admin_hide_meta,
         )
 
     @app.route("/admincontrols")
@@ -170,14 +175,17 @@ def create_app(base_dir: str) -> Flask:
         zip_code = (d.get("zip_code") or "").strip()
         personality = (d.get("personality") or "").strip()
         persona = (d.get("persona") or "").strip().upper()
+        bot_name = (d.get("bot_name") or "").strip()
 
-        # All fields required. Persona is now picked at signup ("the one
-        # they want") rather than later in the chat settings drawer.
+        # All fields required. Bot name and persona are picked at signup
+        # in the multi-step wizard (account → bot name → persona).
         if not all([username, username2, name, email, password, password2,
-                    zip_code, personality, persona]):
-            return _json_error("All fields are required (including a persona).")
+                    zip_code, personality, persona, bot_name]):
+            return _json_error("All fields are required (including the bot's name and a persona).")
         if persona not in ("A", "B", "C", "D"):
             return _json_error("Please choose one of the four personas.")
+        if len(bot_name) > 40:
+            bot_name = bot_name[:40]
         if username != username2:
             return _json_error("Usernames do not match.")
         if password != password2:
@@ -199,7 +207,7 @@ def create_app(base_dir: str) -> Flask:
         rec = utils.default_user_record(
             username=username, name=name, email=email, password=password,
             zip_code=zip_code, personality=personality, persona=persona,
-            role=role,
+            role=role, bot_name=bot_name,
         )
         utils.save_user(rec)
         session["username"] = rec["username"]
@@ -265,6 +273,11 @@ def create_app(base_dir: str) -> Flask:
 
         if "thinking_on" in d:
             rec["thinking_on"] = bool(d["thinking_on"])
+
+        if "hide_chat_meta" in d:
+            v = d["hide_chat_meta"]
+            # None / null means "inherit admin default"; bool means override.
+            rec["hide_chat_meta"] = None if v is None else bool(v)
 
         ui = d.get("ui") or {}
         if isinstance(ui, dict):
