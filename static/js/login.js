@@ -46,6 +46,58 @@
         });
     });
 
+    // Three-step signup wizard navigation.
+    function showSignupStep(n) {
+        document.querySelectorAll(".signup-step").forEach((s) => {
+            s.style.display = (parseInt(s.dataset.step, 10) === n) ? "" : "none";
+        });
+        document.querySelectorAll(".step-dot").forEach((d) => {
+            const k = parseInt(d.dataset.step, 10);
+            d.classList.toggle("active", k === n);
+            d.classList.toggle("done", k < n);
+        });
+    }
+    function validateStep1() {
+        const fields = ["su-username", "su-username2", "su-name", "su-email",
+                        "su-pw", "su-pw2", "su-zip", "su-personality"];
+        for (const id of fields) {
+            const el = document.getElementById(id);
+            if (!el || !el.value.trim()) {
+                showError("Please fill out every field on this step.");
+                return false;
+            }
+        }
+        if (document.getElementById("su-username").value.trim() !==
+            document.getElementById("su-username2").value.trim()) {
+            showError("Usernames do not match.");
+            return false;
+        }
+        if (document.getElementById("su-pw").value !==
+            document.getElementById("su-pw2").value) {
+            showError("Passwords do not match.");
+            return false;
+        }
+        clearMsgs();
+        return true;
+    }
+    function validateStep2() {
+        const name = document.getElementById("su-bot-name").value.trim();
+        if (!name) {
+            showError("Give your bot a name.");
+            return false;
+        }
+        clearMsgs();
+        return true;
+    }
+    document.getElementById("su-next-1")?.addEventListener("click", () => {
+        if (validateStep1()) showSignupStep(2);
+    });
+    document.getElementById("su-back-2")?.addEventListener("click", () => showSignupStep(1));
+    document.getElementById("su-next-2")?.addEventListener("click", () => {
+        if (validateStep2()) showSignupStep(3);
+    });
+    document.getElementById("su-back-3")?.addEventListener("click", () => showSignupStep(2));
+
     async function postJSON(url, body) {
         const r = await fetch(url, {
             method: "POST",
@@ -85,10 +137,16 @@
             password2: document.getElementById("su-pw2").value,
             zip_code: document.getElementById("su-zip").value.trim(),
             personality: document.getElementById("su-personality").value.trim(),
+            bot_name: document.getElementById("su-bot-name").value.trim(),
             persona: (personaInput && personaInput.value) || "",
         };
+        if (!body.bot_name) {
+            showError("Give your bot a name on step 2.");
+            showSignupStep(2);
+            return;
+        }
         if (!body.persona) {
-            showError("Pick one of the four companions.");
+            showError("Pick one of the four moods.");
             return;
         }
         const { data } = await postJSON("/api/signup", body);

@@ -245,9 +245,10 @@
                     <h3>Thinking</h3>
                     <label style="display: flex; align-items: center; gap: 8px; font-size: 14px;">
                         <input type="checkbox" id="thinking_enabled" {% if config.llm.thinking_enabled %}checked{% endif %}>
-                        Show thinking blocks in chat (when the model emits them)
+                        Enable model thinking (sent as <span class="kbd">enable_thinking</span> to the model)
                     </label>
-                    <label style="display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px;">
+                    <small class="hint">This is the main on/off for reasoning. Replaces the per-user toggle that used to live on the chat toolbar.</small>
+                    <label style="display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px;">
                         <input type="checkbox" id="thinking_compact_default" {% if config.llm.thinking_compact_default %}checked{% endif %}>
                         Collapse thinking by default (users can expand)
                     </label>
@@ -255,6 +256,15 @@
                         <input type="checkbox" id="thinking_hidden" {% if config.llm.thinking_hidden %}checked{% endif %}>
                         Hide thinking entirely from the chat UI
                     </label>
+                </div>
+
+                <div class="card">
+                    <h3>Chat header</h3>
+                    <label style="display: flex; align-items: center; gap: 8px; font-size: 14px;">
+                        <input type="checkbox" id="hide_chat_meta" {% if config.llm.hide_chat_meta %}checked{% endif %}>
+                        Hide context length &amp; generation info on the chat toolbar (default for all users)
+                    </label>
+                    <small class="hint">Users can override this for themselves in their Settings drawer.</small>
                 </div>
             </div>
 

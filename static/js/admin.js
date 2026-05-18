@@ -222,6 +222,7 @@
         cfg.llm.thinking_enabled         = readBool("thinking_enabled");
         cfg.llm.thinking_compact_default = readBool("thinking_compact_default");
         cfg.llm.thinking_hidden          = readBool("thinking_hidden");
+        cfg.llm.hide_chat_meta           = readBool("hide_chat_meta");
 
         // Network
         cfg.server.lan_visible = readBool("lan_visible");
@@ -308,6 +309,7 @@
         setVal("thinking_enabled", llm.thinking_enabled);
         setVal("thinking_compact_default", llm.thinking_compact_default);
         setVal("thinking_hidden", llm.thinking_hidden);
+        setVal("hide_chat_meta", llm.hide_chat_meta);
 
         setVal("lan_visible", srv.lan_visible);
         setVal("port", srv.port);

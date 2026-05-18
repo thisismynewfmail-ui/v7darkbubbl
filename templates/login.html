@@ -57,61 +57,93 @@
                 </div>
             </form>
 
-            <!-- SIGN UP -->
+            <!-- SIGN UP — three-step wizard: account → bot name → persona -->
             <form id="form-signup" autocomplete="on" style="display:none;">
-                <div class="two-col">
-                    <div>
-                        <label class="field" for="su-username">Username</label>
-                        <input id="su-username" type="text" name="username" required autocomplete="username">
+                <div class="signup-steps">
+                    <span class="step-dot active" data-step="1">1 · account</span>
+                    <span class="step-sep">—</span>
+                    <span class="step-dot" data-step="2">2 · bot's name</span>
+                    <span class="step-sep">—</span>
+                    <span class="step-dot" data-step="3">3 · mood</span>
+                </div>
+
+                <!-- STEP 1 — account info -->
+                <div class="signup-step" data-step="1">
+                    <div class="two-col">
+                        <div>
+                            <label class="field" for="su-username">Username</label>
+                            <input id="su-username" type="text" name="username" required autocomplete="username">
+                        </div>
+                        <div>
+                            <label class="field" for="su-username2">Confirm username</label>
+                            <input id="su-username2" type="text" name="username2" required autocomplete="off">
+                        </div>
+                        <div>
+                            <label class="field" for="su-name">Your name</label>
+                            <input id="su-name" type="text" name="name" required autocomplete="given-name">
+                        </div>
+                        <div>
+                            <label class="field" for="su-email">Email</label>
+                            <input id="su-email" type="email" name="email" required autocomplete="email">
+                        </div>
+                        <div>
+                            <label class="field" for="su-pw">Password</label>
+                            <input id="su-pw" type="password" name="password" required autocomplete="new-password">
+                        </div>
+                        <div>
+                            <label class="field" for="su-pw2">Confirm password</label>
+                            <input id="su-pw2" type="password" name="password2" required autocomplete="new-password">
+                        </div>
+                        <div>
+                            <label class="field" for="su-zip">Zip code (for local time)</label>
+                            <input id="su-zip" type="text" name="zip_code" required autocomplete="postal-code" pattern="\d{5}(-\d{4})?">
+                        </div>
                     </div>
-                    <div>
-                        <label class="field" for="su-username2">Confirm username</label>
-                        <input id="su-username2" type="text" name="username2" required autocomplete="off">
-                    </div>
-                    <div>
-                        <label class="field" for="su-name">Your name</label>
-                        <input id="su-name" type="text" name="name" required autocomplete="given-name">
-                    </div>
-                    <div>
-                        <label class="field" for="su-email">Email</label>
-                        <input id="su-email" type="email" name="email" required autocomplete="email">
-                    </div>
-                    <div>
-                        <label class="field" for="su-pw">Password</label>
-                        <input id="su-pw" type="password" name="password" required autocomplete="new-password">
-                    </div>
-                    <div>
-                        <label class="field" for="su-pw2">Confirm password</label>
-                        <input id="su-pw2" type="password" name="password2" required autocomplete="new-password">
-                    </div>
-                    <div>
-                        <label class="field" for="su-zip">Zip code (for local time)</label>
-                        <input id="su-zip" type="text" name="zip_code" required autocomplete="postal-code" pattern="\d{5}(-\d{4})?">
+
+                    <label class="field" for="su-personality">A short summary of yourself</label>
+                    <textarea id="su-personality" name="personality" required
+                        placeholder="What you're like, what you enjoy, how you talk. A few honest sentences."></textarea>
+                    <small class="hint">Your companion gets to know you better with this.</small>
+
+                    <div style="margin-top: 20px; display: flex; justify-content: flex-end; gap: 10px;">
+                        <button type="button" class="btn primary" id="su-next-1">Continue →</button>
                     </div>
                 </div>
 
-                <label class="field" for="su-personality">A short summary of yourself</label>
-                <textarea id="su-personality" name="personality" required
-                    placeholder="What you're like, what you enjoy, how you talk. A few honest sentences."></textarea>
-                <small class="hint">Your companion gets to know you better with this.</small>
+                <!-- STEP 2 — bot's name -->
+                <div class="signup-step" data-step="2" style="display:none;">
+                    <label class="field" for="su-bot-name">What would you like to call your bot?</label>
+                    <input id="su-bot-name" type="text" name="bot_name" maxlength="40"
+                           placeholder="Pick any name — you can change it later.">
+                    <small class="hint">This is the name the bot will answer to and refer to itself by.</small>
 
-                <label class="field" style="margin-top: 18px;">Choose the one you want</label>
-                <small class="hint" style="margin-top:0; margin-bottom: 8px;">
-                    Four companions are waiting. Pick the one that fits — you can change them later by resetting your companion's mind.
-                </small>
-                <div class="signup-persona-grid" id="signup-persona-grid">
-                    {% for k, p in personas.items() %}
-                    <div class="signup-persona-card" data-key="{{ k }}">
-                        <div class="persona-letter">{{ k }}</div>
-                        <div class="persona-name">{{ p.name }}</div>
-                        <div class="persona-summary">{{ p.summary }}</div>
+                    <div style="margin-top: 20px; display: flex; justify-content: space-between; gap: 10px;">
+                        <button type="button" class="btn ghost" id="su-back-2">← Back</button>
+                        <button type="button" class="btn primary" id="su-next-2">Continue →</button>
                     </div>
-                    {% endfor %}
                 </div>
-                <input type="hidden" id="su-persona" name="persona" value="">
 
-                <div style="margin-top: 20px; display: flex; justify-content: flex-end;">
-                    <button type="submit" class="btn primary">Create account</button>
+                <!-- STEP 3 — persona / mood -->
+                <div class="signup-step" data-step="3" style="display:none;">
+                    <label class="field">Pick the mood you want</label>
+                    <small class="hint" style="margin-top:0; margin-bottom: 8px;">
+                        Four moods are available. Pick the one that fits — you can change it later by destroying your companion's mind.
+                    </small>
+                    <div class="signup-persona-grid" id="signup-persona-grid">
+                        {% for k, p in personas.items() %}
+                        <div class="signup-persona-card" data-key="{{ k }}">
+                            <div class="persona-letter">{{ k }}</div>
+                            <div class="persona-name">{{ p.name }}</div>
+                            <div class="persona-summary">{{ p.summary }}</div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <input type="hidden" id="su-persona" name="persona" value="">
+
+                    <div style="margin-top: 20px; display: flex; justify-content: space-between; gap: 10px;">
+                        <button type="button" class="btn ghost" id="su-back-3">← Back</button>
+                        <button type="submit" class="btn primary">Create account</button>
+                    </div>
                 </div>
             </form>
         </div>

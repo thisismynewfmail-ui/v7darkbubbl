@@ -6,7 +6,7 @@
 <title>Companion · Chat</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/xp.css') }}">
 </head>
-<body class="theme-{{ user.ui.theme or ui_defaults.theme }} fs-{{ user.ui.font_size or ui_defaults.font_size }} bubble-shape-{{ user.ui.bubble_shape or ui_defaults.bubble_shape }}{% if thinking_hidden %} think-hidden{% endif %}">
+<body class="theme-{{ user.ui.theme or ui_defaults.theme }} fs-{{ user.ui.font_size or ui_defaults.font_size }} bubble-shape-{{ user.ui.bubble_shape or ui_defaults.bubble_shape }}{% if thinking_hidden %} think-hidden{% endif %}{% if hide_chat_meta %} chat-meta-hidden{% endif %}">
 
 <!-- Bliss background -->
 <div class="bliss" aria-hidden="true">
@@ -20,39 +20,22 @@
 
 <div class="chat-frame">
     <div class="window chat-window">
-        <div class="window-title">
-            <span class="ico"></span>
-            <span class="label" id="title-label">{{ user.bot_name or "Companion" }} — chatting with {{ user.name }}</span>
-            <div class="controls">
-                <div class="ctrl" title="Minimize">_</div>
-                <div class="ctrl" title="Maximize">□</div>
-                <div class="ctrl close" id="logout-btn" title="Sign out">×</div>
-            </div>
-        </div>
-
         <div class="chat-toolbar">
-            <span class="pill" id="conn-pill" title="Connection state">
+            <span class="pill chat-meta" id="conn-pill" title="Connection state">
                 <span class="dot"></span><span id="conn-text">checking…</span>
             </span>
-            <span class="pill" id="ctx-pill" title="Context usage">
+            <span class="pill chat-meta" id="ctx-pill" title="Context usage">
                 <span class="dot"></span><span id="ctx-text">— / —</span>
             </span>
-            <span class="pill compacted" id="compact-pill" title="Conversation was compacted" style="display:none;">
+            <span class="pill compacted chat-meta" id="compact-pill" title="Conversation was compacted" style="display:none;">
                 <span class="dot"></span>memory tidied
             </span>
-            {% if thinking_enabled %}
-            <button type="button" class="pill think-toggle{% if user.get('thinking_on', True) %} on{% endif %}"
-                    id="think-toggle"
-                    title="Toggle model thinking" aria-pressed="{{ 'true' if user.get('thinking_on', True) else 'false' }}">
-                <span class="dot"></span><span id="think-label">thinking {{ 'on' if user.get('thinking_on', True) else 'off' }}</span>
-            </button>
-            {% endif %}
             <span class="spacer"></span>
-            <span style="font-size:12px; color: var(--ink-faint);">signed in as <b>{{ user.username }}</b>{% if user.role == 'admin' %} · admin{% endif %}</span>
+            <span class="signed-in-label" style="font-size:12px; color: var(--ink-faint);">signed in as <b>{{ user.username }}</b>{% if user.role == 'admin' %} · admin{% endif %}</span>
             <button class="gear-btn" id="open-settings" aria-label="Settings" title="Settings">⚙</button>
         </div>
 
-        <div class="context-bar"><div class="fill" id="ctx-fill"></div></div>
+        <div class="context-bar chat-meta"><div class="fill" id="ctx-fill"></div></div>
 
         <div class="chat-body" id="chat-body">
             <!-- Messages get appended here -->
@@ -125,11 +108,21 @@
         </div>
 
         <div class="section">
+            <h3>Chat display</h3>
+            <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+                <input type="checkbox" id="set-hide-chat-meta"
+                       {% if hide_chat_meta %}checked{% endif %}>
+                Hide context length &amp; generation info
+            </label>
+            <small class="hint">Tucks away the connection / context / memory pills above the chat.</small>
+        </div>
+
+        <div class="section">
             <h3>Mind</h3>
             <p style="font-size: 13px; color: var(--ink-soft); margin: 0 0 10px;">
-                Clear this chat and meet a new companion. The old log is archived in your folder; you can pick a new persona afterward.
+                Clear this chat and meet a new companion. The old log is archived in your folder; you'll be asked to rename your bot and pick a new mood afterward.
             </p>
-            <button class="btn danger" id="reset-mind">Reset Mind</button>
+            <button class="btn danger" id="reset-mind">Destroy Mind</button>
             <div style="margin-top:8px; font-size:12px; color: var(--ink-faint);">
                 Currently with <b id="current-persona-name">{{ personas[user.persona].name if personas.get(user.persona) else 'your companion' }}</b>.
             </div>
@@ -141,39 +134,63 @@
     </div>
 </aside>
 
-<!-- Reset-Mind warning dialog. Shown before history is archived. -->
+<!-- Destroy-Mind warning dialog. Shown before history is archived. -->
 <div class="modal-scrim" id="reset-warn-scrim" aria-hidden="true">
     <div class="modal-card" role="alertdialog" aria-labelledby="reset-warn-title">
         <div class="modal-head warning">
             <span class="modal-ico" aria-hidden="true">!</span>
-            <span id="reset-warn-title">Reset your companion's mind?</span>
+            <span id="reset-warn-title">Destroy your companion's mind?</span>
         </div>
         <div class="modal-body">
             <p>This will end the current conversation and archive its log
             in your folder (you can find it as <span class="kbd">chat_NNN_TIMESTAMP.json</span>).</p>
-            <p>Afterwards, you'll be asked to pick a new persona — the one
-            your fresh companion will start out as.</p>
+            <p>Afterwards, you'll be asked to rename your bot and pick a new
+            mood — the one your fresh companion will start out as.</p>
             <p style="color: var(--ink-faint); font-size: 12px;">This applies to your account only. No one else's chats are touched.</p>
         </div>
         <div class="modal-actions">
             <button class="btn ghost" id="reset-cancel">Never mind</button>
-            <button class="btn danger" id="reset-confirm">Yes — clear &amp; choose new</button>
+            <button class="btn danger" id="reset-confirm">Yes — clear &amp; start over</button>
         </div>
     </div>
 </div>
 
 <!--
-    Novel persona-reselect screen. Used ONLY after a Reset Mind. Visually
-    distinct from the settings drawer's old picker (now removed) and from
-    the signup persona grid, so users understand what they're doing.
+    Bot-name rename overlay. Shown after Destroy Mind, BEFORE the persona
+    reselect overlay, so users can rename their companion as part of the
+    fresh-start ritual.
+-->
+<div class="reselect-overlay" id="rename-overlay" aria-hidden="true">
+    <div class="reselect-stage">
+        <div class="reselect-header">
+            <div class="reselect-eyebrow">A new beginning</div>
+            <h1>What would you like to call them?</h1>
+            <p>Your previous conversation has been tucked away. Give your fresh
+               companion a name — any name. You can change it later from settings.</p>
+        </div>
+        <div style="max-width: 480px;">
+            <label class="field" for="rename-bot-input">Bot's name</label>
+            <input type="text" id="rename-bot-input" maxlength="40"
+                   value="{{ user.bot_name }}" autocomplete="off">
+            <div style="margin-top: 22px; display: flex; gap: 12px; justify-content: flex-end;">
+                <button class="btn primary" id="rename-continue">Continue →</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!--
+    Persona-reselect screen. Used ONLY after a Destroy Mind, after the
+    rename overlay. Visually distinct from the signup persona grid so
+    users understand what they're doing.
 -->
 <div class="reselect-overlay" id="reselect-overlay" aria-hidden="true">
     <div class="reselect-stage">
         <div class="reselect-header">
-            <div class="reselect-eyebrow">A new beginning</div>
-            <h1>Who would you like beside you now?</h1>
-            <p>Your previous conversation has been tucked away. Choose the
-               companion who'll meet you next.</p>
+            <div class="reselect-eyebrow">Pick a mood</div>
+            <h1>How should they be?</h1>
+            <p>Choose the mood your fresh companion will take on. You can
+               change it again later by destroying their mind.</p>
         </div>
         <div class="reselect-grid">
             {% for key, p in personas.items() %}
@@ -200,6 +217,8 @@ window.__APP__ = {
     thinking_compact_default: {{ thinking_compact_default | tojson }},
     stream_speed_ms: {{ stream_speed_ms | tojson }},
     fade_in_ms: {{ fade_in_ms | tojson }},
+    hide_chat_meta: {{ hide_chat_meta | tojson }},
+    admin_hide_chat_meta: {{ admin_hide_chat_meta | tojson }},
 };
 </script>
 <script src="{{ url_for('static', filename='js/chat.js') }}"></script>

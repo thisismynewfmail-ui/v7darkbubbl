@@ -725,34 +725,64 @@ small.hint {
     letter-spacing: .08em;
 }
 
-/* Bubble shape variants — preserved for the settings drawer.
-   Ikebana lines, rounded paper card, or a soft cloud silhouette. */
+/* Bubble shape variants — every shape now produces a real, visible box
+   that clearly delimits speaker turns, with backgrounds and borders
+   that follow the active theme via CSS vars. */
 .bubble-shape-rounded .msg .bubble {
-    border-radius: 0;
+    border: 1px solid var(--rule);
+    border-left: 2px solid var(--rule);
+    background: var(--paper);
+    border-radius: 12px;
+    padding: 12px 16px;
+    box-shadow: 0 1px 0 rgba(28,24,20,.04), 0 2px 8px rgba(28,24,20,.06);
+}
+.bubble-shape-rounded .msg.user .bubble {
+    border: 1px solid var(--rule);
+    border-right: 2px solid var(--vermilion);
+    background: var(--paper-warm);
+    border-radius: 12px;
+    padding: 12px 16px;
+    box-shadow: 0 1px 0 rgba(28,24,20,.04), 0 2px 8px rgba(28,24,20,.06);
 }
 .bubble-shape-square .msg .bubble {
-    border-left: 1px solid var(--ink);
+    border: 1px solid var(--rule);
+    border-left: 2px solid var(--vermilion);
     background: var(--paper);
+    border-radius: 0;
     padding: 12px 16px;
+    box-shadow: 0 1px 0 rgba(28,24,20,.04), 0 2px 8px rgba(28,24,20,.06);
 }
 .bubble-shape-square .msg.user .bubble {
-    border-right: 1px solid var(--ink);
+    border: 1px solid var(--rule);
+    border-right: 2px solid var(--vermilion);
     background: var(--paper-warm);
+    border-radius: 0;
     padding: 12px 16px;
+    box-shadow: 0 1px 0 rgba(28,24,20,.04), 0 2px 8px rgba(28,24,20,.06);
 }
 .bubble-shape-cloud .msg .bubble {
     border-left: none;
     background: var(--paper);
     border: 1px solid var(--rule);
-    border-radius: 14px 14px 14px 2px;
+    border-radius: 16px 16px 16px 2px;
     padding: 12px 16px;
+    box-shadow: 0 1px 0 rgba(28,24,20,.04), 0 4px 12px rgba(28,24,20,.08);
 }
 .bubble-shape-cloud .msg.user .bubble {
     border-right: none;
     background: var(--paper-warm);
     border: 1px solid var(--rule);
-    border-radius: 14px 14px 2px 14px;
+    border-radius: 16px 16px 2px 16px;
     padding: 12px 16px;
+    box-shadow: 0 1px 0 rgba(28,24,20,.04), 0 4px 12px rgba(28,24,20,.08);
+}
+/* The 'who' label needs a little air now that bubbles have padding boxes. */
+.msg .who { margin-bottom: 6px; }
+
+/* Admin / per-user toggle: hide context length & generation info. */
+body.chat-meta-hidden .chat-toolbar .pill.chat-meta,
+body.chat-meta-hidden .context-bar.chat-meta {
+    display: none !important;
 }
 
 /* Thinking block — a parenthetical, indented, in mono. */
@@ -1515,6 +1545,39 @@ body.fs-15 .msg .bubble, body.fs-15 .composer textarea { font-size: 15px; }
 body.fs-16 .msg .bubble, body.fs-16 .composer textarea { font-size: 16px; }
 body.fs-17 .msg .bubble, body.fs-17 .composer textarea { font-size: 17px; }
 body.fs-18 .msg .bubble, body.fs-18 .composer textarea { font-size: 18px; }
+
+/* =========================================================================
+   Signup wizard steps
+   ========================================================================= */
+
+.signup-steps {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0 18px;
+    font-family: var(--type-mono);
+    font-size: 10px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+}
+.signup-steps .step-dot {
+    padding: 4px 10px;
+    border: 1px solid var(--rule);
+    background: transparent;
+}
+.signup-steps .step-dot.active {
+    color: var(--ink);
+    border-color: var(--ink);
+    background: var(--paper-warm);
+}
+.signup-steps .step-dot.done {
+    color: var(--vermilion-deep);
+    border-color: var(--vermilion);
+}
+.signup-steps .step-sep {
+    color: var(--ink-faint);
+}
 
 /* =========================================================================
    Signup persona picker
