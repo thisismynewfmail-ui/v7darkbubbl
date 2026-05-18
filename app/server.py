@@ -564,6 +564,9 @@ def _sse(payload: Dict[str, Any]) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+_STARTED_AT = time.time()
+
+
 def _gather_stats() -> Dict[str, Any]:
     """Walk the users dir to compute live admin-dashboard metrics."""
     users = utils.list_users()
@@ -576,11 +579,21 @@ def _gather_stats() -> Dict[str, Any]:
     archived_chats = 0       # archived chat_NNN_*.json files
     longest = {"username": None, "name": None, "count": 0}
     per_user_current: List[Dict[str, Any]] = []
+    personas_count = {"A": 0, "B": 0, "C": 0, "D": 0}
+
+    # 24-bucket histogram of message activity over the last 24h, by ts.
+    now_ts = time.time()
+    histo_buckets = 24
+    histo_window = 24 * 3600  # 24h
+    histo = [0] * histo_buckets
 
     for u in users:
         uname = u.get("username") or ""
         if not uname:
             continue
+        p = (u.get("persona") or "").strip().upper()
+        if p in personas_count:
+            personas_count[p] += 1
         d = utils.user_dir(uname)
         cur_count = 0
         if os.path.isdir(d):
@@ -591,10 +604,22 @@ def _gather_stats() -> Dict[str, Any]:
                 try:
                     with open(full, "r", encoding="utf-8") as fh:
                         data = json.load(fh)
-                    n = len(data.get("messages") or [])
+                    msgs = data.get("messages") or []
+                    n = len(msgs)
                 except (OSError, json.JSONDecodeError):
-                    n = 0
+                    msgs, n = [], 0
                 total_messages += n
+                # Bucket recent message timestamps into the activity histogram.
+                for m in msgs:
+                    ts = m.get("ts")
+                    if not isinstance(ts, (int, float)):
+                        continue
+                    age = now_ts - float(ts)
+                    if 0 <= age <= histo_window:
+                        # Bucket 0 = oldest, bucket 23 = newest.
+                        bucket = int((histo_window - age) / histo_window * histo_buckets)
+                        bucket = max(0, min(histo_buckets - 1, bucket))
+                        histo[bucket] += 1
                 if fname == utils.CURRENT_CHAT_FILENAME:
                     cur_count = n
                     current_messages += n
@@ -618,6 +643,7 @@ def _gather_stats() -> Dict[str, Any]:
     return {
         "ts": int(time.time()),
         "status": "online",
+        "uptime_sec": int(time.time() - _STARTED_AT),
         "total_users": total_users,
         "admin_count": admin_count,
         "active_users": len(active),
@@ -629,4 +655,6 @@ def _gather_stats() -> Dict[str, Any]:
         "current_messages": current_messages,
         "longest_chat": longest,
         "top_users": per_user_current[:8],
+        "personas": personas_count,
+        "histo": histo,
     }

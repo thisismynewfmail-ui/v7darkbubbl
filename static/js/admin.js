@@ -386,7 +386,7 @@
             t.addEventListener("click", loadUsers);
         }
         if (t.dataset.section === "dashboard") {
-            t.addEventListener("click", () => { refreshDashboard(true); });
+            t.addEventListener("click", () => { refreshDashboard(true); startClock(); });
         }
     });
 
@@ -462,6 +462,125 @@
         requestAnimationFrame(frame);
     }
 
+    function renderSignal(host, level, maxLevel) {
+        if (!host) return;
+        const N = 8;
+        const lit = Math.max(0, Math.min(N, Math.round((level / Math.max(1, maxLevel)) * N)));
+        host.innerHTML = "";
+        for (let i = 0; i < N; i++) {
+            const d = document.createElement("span");
+            d.className = "dash-signal-dot";
+            if (i < lit) d.classList.add("on");
+            if (i === lit - 1 && lit > 0) d.classList.add("peak");
+            host.appendChild(d);
+        }
+    }
+
+    function renderSegments(host, level, maxLevel) {
+        if (!host) return;
+        const N = 14;
+        const lit = Math.max(0, Math.min(N, Math.round((level / Math.max(1, maxLevel)) * N)));
+        host.innerHTML = "";
+        for (let i = 0; i < N; i++) {
+            const c = document.createElement("span");
+            c.className = "dash-segments-cell";
+            if (i < lit) c.classList.add("on");
+            if (i === lit - 1 && lit >= N * 0.7) c.classList.add("hot");
+            host.appendChild(c);
+        }
+    }
+
+    function renderHisto(host, histo) {
+        if (!host) return;
+        host.innerHTML = "";
+        const arr = (histo && histo.length) ? histo : new Array(24).fill(0);
+        const max = Math.max(1, ...arr);
+        arr.forEach((v, i) => {
+            const t = document.createElement("span");
+            t.className = "dash-histo-tick";
+            const h = Math.max(3, Math.round((v / max) * 100));
+            t.style.height = h + "%";
+            t.style.animationDelay = (i * 30) + "ms";
+            if (v >= max * 0.85 && v > 0) t.classList.add("peak");
+            host.appendChild(t);
+        });
+        const peakEl = $("#dash-histo-peak");
+        if (peakEl) peakEl.textContent = fmtNum(max > 1 ? max : 0);
+    }
+
+    function renderDonut(host, legend, personas) {
+        if (!host) return;
+        const a = personas?.A || 0, b = personas?.B || 0,
+              c = personas?.C || 0, d = personas?.D || 0;
+        const total = a + b + c + d;
+        const deg = (v) => total > 0 ? (v / total) * 360 : 0;
+        host.style.setProperty("--a", deg(a) + "deg");
+        host.style.setProperty("--b", deg(b) + "deg");
+        host.style.setProperty("--c", deg(c) + "deg");
+        host.style.setProperty("--d", deg(d) + "deg");
+        host.setAttribute("data-total", total > 0 ? String(total) : "—");
+        if (legend) {
+            ["A", "B", "C", "D"].forEach(k => {
+                const el = legend.querySelector(`.val[data-key="${k}"]`);
+                if (el) el.textContent = fmtNum(personas?.[k] || 0);
+            });
+        }
+    }
+
+    function renderRanklist(host, items) {
+        if (!host) return;
+        host.innerHTML = "";
+        if (!items || items.length === 0) {
+            const empty = document.createElement("div");
+            empty.className = "dash-rank-row";
+            empty.innerHTML = `<span class="idx">──</span>
+                               <span class="name">no signal — empty registry</span>
+                               <span class="val">—</span>`;
+            host.appendChild(empty);
+            return;
+        }
+        items.slice(0, 6).forEach((u, i) => {
+            const row = document.createElement("div");
+            row.className = "dash-rank-row";
+            const idx = String(i + 1).padStart(2, "0");
+            row.innerHTML = `
+                <span class="idx">[${idx}]</span>
+                <span class="name">${escapeHTML(u.name || u.username || "—")}</span>
+                <span class="val">${fmtNum(u.messages || 0)}</span>`;
+            host.appendChild(row);
+        });
+    }
+
+    function fmtUptime(sec) {
+        sec = Math.max(0, Math.floor(sec || 0));
+        const d = Math.floor(sec / 86400);
+        const h = Math.floor((sec % 86400) / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        if (d > 0) return `${d}d ${h}h ${m}m`;
+        if (h > 0) return `${h}h ${m}m`;
+        return `${m}m`;
+    }
+
+    let clockTimer = null;
+    function startClock() {
+        if (clockTimer) clearInterval(clockTimer);
+        const tick = () => {
+            const c = $("#dash-clock");
+            const sub = $("#dash-clock-date");
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, "0");
+            const mm = String(now.getMinutes()).padStart(2, "0");
+            const ss = String(now.getSeconds()).padStart(2, "0");
+            if (c) c.textContent = `${hh}:${mm}:${ss}`;
+            if (sub) {
+                const dateStr = now.toISOString().slice(0, 10);
+                sub.textContent = `── ${dateStr} ── HARDLINE`;
+            }
+        };
+        tick();
+        clockTimer = setInterval(tick, 1000);
+    }
+
     async function refreshDashboard(resetCountdown) {
         const dash = $(".admin-section[data-section='dashboard']");
         if (!dash) return;
@@ -471,6 +590,8 @@
             if (st) st.setAttribute("data-state", "offline");
             const v = $("#dash-status-val");
             if (v) v.textContent = "UNREACHABLE";
+            const nv = $("#dash-net-status");
+            if (nv) nv.textContent = "OFFLINE";
             return;
         }
         const s = data.stats || {};
@@ -479,16 +600,21 @@
         const vEl = $("#dash-status-val");
         if (vEl) vEl.textContent = (s.status || "unknown").toUpperCase();
         const tsEl = $("#dash-status-ts");
-        if (tsEl) tsEl.textContent = "TS · " + fmtTime(s.ts);
+        if (tsEl) tsEl.textContent = "ts · " + fmtTime(s.ts);
+        const nvEl = $("#dash-net-status");
+        if (nvEl) nvEl.textContent = (s.status || "unknown").toUpperCase();
 
         animateCount($("#dash-total-users"), s.total_users);
         animateCount($("#dash-current-chats"), s.current_chats);
         animateCount($("#dash-total-messages"), s.total_messages);
         animateCount($("#dash-current-messages"), s.current_messages);
+        animateCount($("#dash-connected"), s.active_users);
         const adminEl = $("#dash-admin-count");
         if (adminEl) adminEl.textContent = fmtNum(s.admin_count);
         const archEl = $("#dash-archived");
         if (archEl) archEl.textContent = fmtNum(s.archived_chats);
+        const cwEl = $("#dash-conn-window");
+        if (cwEl) cwEl.textContent = fmtNum(s.active_window_sec || 120);
 
         const activeVal = $("#dash-active-val");
         if (activeVal) activeVal.textContent = fmtNum(s.active_users || 0);
@@ -499,31 +625,44 @@
         const activeList = $("#dash-active-list");
         if (activeList) {
             if (s.active_usernames && s.active_usernames.length > 0) {
-                activeList.textContent = s.active_usernames.join(" · ");
+                activeList.textContent = "── " + s.active_usernames.join(" · ");
             } else {
-                activeList.textContent = "no active sessions";
+                activeList.textContent = "── awaiting handshake";
             }
         }
-        // Activity bars — show each user as a presence bar (1.0 if active, 0.3 else)
-        const top = (s.top_users || []).slice(0, 8);
-        const activeSet = new Set(s.active_usernames || []);
-        renderBars($("#dash-active-bars"),
-            top.map(u => ({
-                label: u.name || u.username,
-                value: activeSet.has(u.username) ? 100 : 14,
-            })), 100);
 
+        // Signal strength: 0..8 dots, scaled by active vs total users.
+        const sigLevel = Math.min(8, s.active_users || 0);
+        renderSignal($("#dash-signal"), sigLevel, Math.max(8, s.total_users || 8));
+
+        // Sound level: scale by current message volume (capped).
+        const soundLevel = Math.min(s.current_messages || 0, 200);
+        renderSegments($("#dash-sound"), soundLevel, 200);
+
+        // Activity histogram over 24h.
+        renderHisto($("#dash-histo"), s.histo);
+
+        // Persona distribution donut.
+        renderDonut($("#dash-donut"), $("#dash-donut-legend"), s.personas);
+
+        // Uptime readout in the clock card.
+        const upEl = $("#dash-uptime");
+        if (upEl) upEl.textContent = fmtUptime(s.uptime_sec);
+
+        // Longest chat highlight.
         const longest = s.longest_chat || {};
         const lname = $(".dash-longest-name");
         const lcnt = $(".dash-longest-count");
         if (lname) lname.textContent = (longest && longest.count > 0 && longest.name) ? longest.name : "—";
         if (lcnt) lcnt.textContent = fmtNum(longest ? longest.count : 0);
 
+        // Top-users bar chart + ranklist.
+        const top = (s.top_users || []).slice(0, 6);
         renderBars($("#dash-top-bars"),
             top.filter(u => u.messages > 0)
                 .map(u => ({ label: u.name || u.username, value: u.messages })));
+        renderRanklist($("#dash-ranklist"), top);
 
-        // Sparkline rendering for current chats (visual flair).
         renderSpark($("#dash-current-spark"), s.current_chats || 0, s.total_users || 1);
 
         if (resetCountdown) {
@@ -580,5 +719,6 @@
     if ($(".admin-tab.active")?.dataset.section === "dashboard") {
         refreshDashboard(true);
         startDashboardTimers();
+        startClock();
     }
 })();

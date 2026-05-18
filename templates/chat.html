@@ -27,11 +27,11 @@
                 <span class="mbar-menu-bar"></span>
             </button>
             <div class="mbar-id" title="Signed in as {{ user.username }}">
-                <span class="mbar-id-tag">//</span>
+                <span class="mbar-id-tag">// CALLER</span>
                 <span class="mbar-id-name">{{ user.username }}</span>
                 {% if user.role == 'admin' %}<span class="mbar-id-role">admin</span>{% endif %}
             </div>
-            <div class="mbar-status" id="conn-pill" title="Connection state">
+            <div class="mbar-status" id="conn-pill" data-state="online" title="Connection state">
                 <span class="dot" aria-hidden="true"></span>
                 <span id="conn-text">checking…</span>
             </div>
