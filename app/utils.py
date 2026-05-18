@@ -172,6 +172,7 @@ def default_config() -> Dict[str, Any]:
             "stream_speed_ms": 18,    # per-character delay client side
             "fade_in_ms": 220,
             "sync_autoupdate": False, # broadcast Apply Settings to live sessions
+            "max_message_length": 256, # hard cap on a single user composer message
         },
         "sampling": {
             "temperature": 0.85,

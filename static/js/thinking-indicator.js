@@ -104,7 +104,7 @@
 
     function makeIndicatorElement() {
         const wrap = document.createElement("div");
-        wrap.className = "think-indicator";
+        wrap.className = "think-indicator no-phrase";
         wrap.setAttribute("role", "status");
         wrap.setAttribute("aria-live", "polite");
 
@@ -113,8 +113,10 @@
         spinner.setAttribute("aria-hidden", "true");
         spinner.textContent = "";
 
+        // Hidden phrase node retained for accessibility, but not displayed —
+        // the indicator now shows the animation only.
         const phrase = document.createElement("span");
-        phrase.className = "think-indicator-phrase";
+        phrase.className = "think-indicator-phrase visually-hidden";
         phrase.textContent = "";
 
         wrap.appendChild(spinner);

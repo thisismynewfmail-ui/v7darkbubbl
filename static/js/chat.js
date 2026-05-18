@@ -493,10 +493,12 @@
     // Composer submission
     composer.addEventListener("submit", (e) => {
         e.preventDefault();
-        const text = input.value;
+        let text = input.value;
         if (!text.trim()) return;
+        if (text.length > MAX_LEN) text = text.slice(0, MAX_LEN);
         input.value = "";
         autoGrow();
+        updateCharMeter();
         send(text);
     });
 
@@ -513,6 +515,34 @@
         input.style.height = Math.min(200, input.scrollHeight) + "px";
     }
     input.addEventListener("input", autoGrow);
+
+    // Character counter — the ring empties as the user approaches the cap.
+    const MAX_LEN = Math.max(1, parseInt(APP.max_message_length || 256, 10) || 256);
+    input.setAttribute("maxlength", String(MAX_LEN));
+    const charMeter = document.getElementById("char-meter");
+    const charMeterFill = document.getElementById("char-meter-fill");
+    const charMeterCount = document.getElementById("char-meter-count");
+
+    function updateCharMeter() {
+        const used = (input.value || "").length;
+        const remaining = Math.max(0, MAX_LEN - used);
+        const pctUsed = Math.min(1, used / MAX_LEN);
+        // The fill stroke is a 100-unit dasharray; shrink as we go.
+        if (charMeterFill) {
+            const visible = Math.max(0, 100 - Math.round(pctUsed * 100));
+            charMeterFill.style.strokeDasharray = visible + " 100";
+        }
+        if (charMeterCount) charMeterCount.textContent = remaining;
+        if (charMeter) {
+            let state = "ok";
+            if (pctUsed >= 1) state = "full";
+            else if (pctUsed >= 0.9) state = "danger";
+            else if (pctUsed >= 0.75) state = "warn";
+            charMeter.setAttribute("data-state", state);
+        }
+    }
+    input.addEventListener("input", updateCharMeter);
+    updateCharMeter();
 
     // ---- Settings drawer ---------------------------------------------------
 
@@ -702,14 +732,6 @@
         window.location.href = "/login";
     }
     document.getElementById("signout-link").addEventListener("click", signOut);
-    // Toolbar logout button (visible upper-bar control).
-    const toolbarLogout = document.getElementById("logout-btn");
-    if (toolbarLogout) {
-        toolbarLogout.addEventListener("click", (e) => {
-            e.preventDefault();
-            signOut();
-        });
-    }
 
     async function saveSettings(patch) {
         try {

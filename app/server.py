@@ -43,6 +43,25 @@ from . import llm
 _config_cache: Dict[str, Any] = {}
 _config_cache_lock = threading.RLock()
 
+# In-memory "last seen" map (username -> unix ts). Bumped on every authed
+# request. Used by the admin dashboard to count live sessions.
+_activity: Dict[str, float] = {}
+_activity_lock = threading.Lock()
+_ACTIVE_WINDOW_SEC = 120  # users active within this window count as "connected"
+
+
+def _bump_activity(username: str) -> None:
+    if not username:
+        return
+    with _activity_lock:
+        _activity[username] = time.time()
+
+
+def _active_users(window_sec: int = _ACTIVE_WINDOW_SEC) -> List[str]:
+    cutoff = time.time() - window_sec
+    with _activity_lock:
+        return [u for u, t in _activity.items() if t >= cutoff]
+
 
 def get_config() -> Dict[str, Any]:
     """Return a fresh-enough copy of config. Reads disk if cache empty."""
@@ -68,7 +87,10 @@ def _require_user() -> Optional[Dict[str, Any]]:
     uname = session.get("username")
     if not uname:
         return None
-    return utils.load_user(uname)
+    rec = utils.load_user(uname)
+    if rec:
+        _bump_activity(rec.get("username") or uname)
+    return rec
 
 
 def _require_admin() -> Optional[Dict[str, Any]]:
@@ -143,6 +165,7 @@ def create_app(base_dir: str) -> Flask:
             thinking_indicator_fancy=cfg.get("llm", {}).get("thinking_indicator_fancy", True),
             stream_speed_ms=cfg.get("llm", {}).get("stream_speed_ms", 18),
             fade_in_ms=cfg.get("llm", {}).get("fade_in_ms", 220),
+            max_message_length=int(cfg.get("llm", {}).get("max_message_length", 256) or 256),
             hide_chat_meta=effective_hide_meta,
             admin_hide_chat_meta=admin_hide_meta,
             sync_autoupdate=bool(cfg.get("llm", {}).get("sync_autoupdate", False)),
@@ -339,6 +362,11 @@ def create_app(base_dir: str) -> Flask:
         cfg = get_config()
         llm_cfg = cfg.get("llm", {})
 
+        # Hard cap on message length (admin-configurable).
+        max_len = int(llm_cfg.get("max_message_length", 256) or 256)
+        if max_len > 0 and len(user_msg) > max_len:
+            user_msg = user_msg[:max_len]
+
         # Render the system message NOW, with this specific user's data.
         system_msg = utils.render_system_message(
             llm_cfg.get("system_message", ""),
@@ -436,6 +464,7 @@ def create_app(base_dir: str) -> Flask:
                 llm_cfg.get("compaction_threshold", 0.8))))
             llm_cfg["stream_speed_ms"] = max(0, min(2000, int(llm_cfg.get("stream_speed_ms", 18))))
             llm_cfg["fade_in_ms"] = max(0, min(3000, int(llm_cfg.get("fade_in_ms", 220))))
+            llm_cfg["max_message_length"] = max(16, min(8192, int(llm_cfg.get("max_message_length", 256))))
 
             s = new_cfg.setdefault("sampling", {})
             s["temperature"] = float(s.get("temperature", 0.85))
@@ -489,6 +518,12 @@ def create_app(base_dir: str) -> Flask:
             })
         return jsonify({"ok": True, "users": out})
 
+    @app.get("/api/admin/stats")
+    def api_admin_stats():
+        if not _require_admin():
+            return _json_error("Admin only.", 403)
+        return jsonify({"ok": True, "stats": _gather_stats()})
+
     @app.post("/api/admin/user_role")
     def api_admin_user_role():
         admin = _require_admin()
@@ -527,3 +562,71 @@ def _public_user(rec: Dict[str, Any]) -> Dict[str, Any]:
 
 def _sse(payload: Dict[str, Any]) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+def _gather_stats() -> Dict[str, Any]:
+    """Walk the users dir to compute live admin-dashboard metrics."""
+    users = utils.list_users()
+    total_users = len(users)
+    admin_count = sum(1 for u in users if u.get("role") == "admin")
+
+    total_messages = 0       # across every chat file (current + archives)
+    current_messages = 0     # active chat_current.json files only
+    current_chats = 0        # users with at least one message in active chat
+    archived_chats = 0       # archived chat_NNN_*.json files
+    longest = {"username": None, "name": None, "count": 0}
+    per_user_current: List[Dict[str, Any]] = []
+
+    for u in users:
+        uname = u.get("username") or ""
+        if not uname:
+            continue
+        d = utils.user_dir(uname)
+        cur_count = 0
+        if os.path.isdir(d):
+            for fname in os.listdir(d):
+                if not fname.startswith("chat_") or not fname.endswith(".json"):
+                    continue
+                full = os.path.join(d, fname)
+                try:
+                    with open(full, "r", encoding="utf-8") as fh:
+                        data = json.load(fh)
+                    n = len(data.get("messages") or [])
+                except (OSError, json.JSONDecodeError):
+                    n = 0
+                total_messages += n
+                if fname == utils.CURRENT_CHAT_FILENAME:
+                    cur_count = n
+                    current_messages += n
+                    if n > 0:
+                        current_chats += 1
+                else:
+                    archived_chats += 1
+        per_user_current.append({
+            "username": uname,
+            "name": u.get("name") or uname,
+            "messages": cur_count,
+        })
+        if cur_count > longest["count"]:
+            longest = {"username": uname,
+                       "name": u.get("name") or uname,
+                       "count": cur_count}
+
+    per_user_current.sort(key=lambda r: r["messages"], reverse=True)
+
+    active = _active_users()
+    return {
+        "ts": int(time.time()),
+        "status": "online",
+        "total_users": total_users,
+        "admin_count": admin_count,
+        "active_users": len(active),
+        "active_window_sec": _ACTIVE_WINDOW_SEC,
+        "active_usernames": active,
+        "current_chats": current_chats,
+        "archived_chats": archived_chats,
+        "total_messages": total_messages,
+        "current_messages": current_messages,
+        "longest_chat": longest,
+        "top_users": per_user_current[:8],
+    }
